@@ -816,6 +816,212 @@ public class ApexWinCtrl {
         } | ConvertTo-Json
     }
 
+    "GetScreenTimeHistory" {
+        $daysBack = 90
+        if ($Mode -match '^\d+$') {
+            $parsedDays = [int]$Mode
+            if ($parsedDays -ge 1 -and $parsedDays -le 365) { $daysBack = $parsedDays }
+        }
+        $now = Get-Date
+        $startQuery = $now.Date.AddDays(-($daysBack + 2))
+
+        $events = Get-WinEvent -FilterHashtable @{
+            LogName = 'System'
+            ProviderName = 'Microsoft-Windows-Kernel-Power', 'Microsoft-Windows-Kernel-General', 'EventLog'
+            Id = 566, 12, 13, 6008
+            StartTime = $startQuery
+        } -ErrorAction SilentlyContinue | Sort-Object TimeCreated, RecordId
+
+        $intervals = New-Object System.Collections.Generic.List[PSCustomObject]
+        $currentState = $null
+        $stateStart = $null
+
+        for ($i = 0; $i -lt $events.Count; $i++) {
+            $e = $events[$i]
+            $t = $e.TimeCreated
+
+            if ($e.Id -eq 566) {
+                try {
+                    $xml = [xml]$e.ToXml()
+                    $d = @{}
+                    foreach ($n in $xml.Event.EventData.Data) { $d[$n.Name] = $n.'#text' }
+                    $prevType = [int]$d['PreviousSessionType']
+                    $nextType = [int]$d['NextSessionType']
+                    $durSec = [double]$d['PreviousSessionDurationInUs'] / 1000000.0
+                    if ($durSec -gt 0 -and $durSec -lt 2592000) {
+                        $segStart = $t.AddSeconds(-$durSec)
+                        $intervals.Add([PSCustomObject]@{ Start = $segStart; End = $t; State = $prevType })
+                    }
+                    $currentState = $nextType
+                    $stateStart = $t
+                } catch {}
+            }
+            elseif ($e.Id -eq 12 -and $e.ProviderName -eq 'Microsoft-Windows-Kernel-General') {
+                if ($null -ne $currentState -and $null -ne $stateStart -and ($currentState -eq 0 -or $currentState -eq 1)) {
+                    $crashEnd = $null
+                    $limit = [Math]::Min($events.Count, $i + 12)
+                    for ($j = $i + 1; $j -lt $limit; $j++) {
+                        if ($events[$j].Id -eq 6008) {
+                            $cleanMsg = ($events[$j].Message -replace '[^\x20-\x7E]', '')
+                            if ($cleanMsg -match 'at\s+(\d{2}:\d{2}:\d{2})\s+on\s+(\d{2}/\d{2}/\d{4})') {
+                                try {
+                                    $parsed = [datetime]::ParseExact("$($Matches[2]) $($Matches[1])", "dd/MM/yyyy HH:mm:ss", $null)
+                                    if ($parsed -gt $stateStart -and $parsed -le $t) {
+                                        $crashEnd = $parsed
+                                    }
+                                } catch {}
+                            }
+                            break
+                        }
+                    }
+                    if ($null -eq $crashEnd -and ($t - $stateStart).TotalMinutes -lt 5) {
+                        $crashEnd = $t
+                    }
+                    if ($null -ne $crashEnd -and $crashEnd -gt $stateStart) {
+                        $intervals.Add([PSCustomObject]@{ Start = $stateStart; End = $crashEnd; State = $currentState })
+                    }
+                }
+                $currentState = 0
+                $stateStart = $t
+            }
+            elseif ($e.Id -eq 13 -and $e.ProviderName -eq 'Microsoft-Windows-Kernel-General') {
+                if ($null -ne $currentState -and $null -ne $stateStart -and ($currentState -eq 0 -or $currentState -eq 1)) {
+                    if ($t -gt $stateStart) {
+                        $intervals.Add([PSCustomObject]@{ Start = $stateStart; End = $t; State = $currentState })
+                    }
+                }
+                $currentState = 9
+                $stateStart = $t
+            }
+        }
+
+        if ($null -ne $currentState -and $null -ne $stateStart -and ($currentState -eq 0 -or $currentState -eq 1) -and $now -gt $stateStart) {
+            $intervals.Add([PSCustomObject]@{ Start = $stateStart; End = $now; State = $currentState })
+        }
+
+        function Merge-Segs($list) {
+            $sorted = $list | Sort-Object Start, End
+            $merged = New-Object System.Collections.Generic.List[PSCustomObject]
+            foreach ($item in $sorted) {
+                if ($merged.Count -eq 0) {
+                    $merged.Add([PSCustomObject]@{ Start = $item.Start; End = $item.End })
+                } else {
+                    $last = $merged[$merged.Count - 1]
+                    if ($item.Start -le $last.End) {
+                        if ($item.End -gt $last.End) { $last.End = $item.End }
+                    } else {
+                        $merged.Add([PSCustomObject]@{ Start = $item.Start; End = $item.End })
+                    }
+                }
+            }
+            return $merged
+        }
+
+        $s0 = Merge-Segs ($intervals | Where-Object { $_.State -eq 0 })
+        $s1 = Merge-Segs ($intervals | Where-Object { $_.State -eq 1 })
+        $s3 = Merge-Segs ($intervals | Where-Object { $_.State -eq 3 })
+
+        # Determine earliest reliable log date
+        $oldestLog = (Get-WinEvent -LogName 'System' -Oldest -MaxEvents 1 -ErrorAction SilentlyContinue).TimeCreated
+        $minStart = $now.Date.AddDays(-($daysBack - 1))
+        if ($oldestLog -and $oldestLog.Date -gt $minStart) {
+            $minStart = $oldestLog.Date
+        }
+        $endDay = $now.Date
+
+        $dailyMap = @{}
+        $cursor = $minStart
+        while ($cursor -le $endDay) {
+            $k = $cursor.ToString('yyyy-MM-dd')
+            $dailyMap[$k] = @{
+                date = $k
+                screenOnSec = 0.0
+                displayOffSec = 0.0
+                sleepSec = 0.0
+                hourly = [double[]](New-Object double[] 24)
+                hourlyOff = [double[]](New-Object double[] 24)
+                sessions = New-Object System.Collections.Generic.List[object]
+            }
+            $cursor = $cursor.AddDays(1)
+        }
+
+        function Add-SegsToDays($segs, $field, $addHourly, $trackSessions) {
+            foreach ($iv in $segs) {
+                if ($iv.End -le $minStart -or $iv.Start -gt $now) { continue }
+                $cur = if ($iv.Start -lt $minStart) { $minStart } else { $iv.Start }
+                $endCap = if ($iv.End -gt $now) { $now } else { $iv.End }
+
+                while ($cur -lt $endCap) {
+                    $dayStart = $cur.Date
+                    $nextDay = $dayStart.AddDays(1)
+                    $segEnd = if ($endCap -lt $nextDay) { $endCap } else { $nextDay }
+                    $sec = ($segEnd - $cur).TotalSeconds
+                    $k = $dayStart.ToString('yyyy-MM-dd')
+                    if ($dailyMap.ContainsKey($k)) {
+                        $entry = $dailyMap[$k]
+                        $entry[$field] += $sec
+                        if ($trackSessions -and $sec -ge 10) {
+                            $entry.sessions.Add(@{
+                                start = $cur.ToString('HH:mm')
+                                end = $segEnd.ToString('HH:mm')
+                                durSec = [int][math]::Round($sec)
+                            })
+                        }
+                        if ($addHourly) {
+                            $hc = $cur
+                            while ($hc -lt $segEnd) {
+                                $h = $hc.Hour
+                                $nextHour = $dayStart.AddHours($h + 1)
+                                $hEnd = if ($segEnd -lt $nextHour) { $segEnd } else { $nextHour }
+                                $hSec = ($hEnd - $hc).TotalSeconds
+                                $entry[$addHourly][$h] += $hSec
+                                $hc = $nextHour
+                            }
+                        }
+                    }
+                    $cur = $nextDay
+                }
+            }
+        }
+
+        Add-SegsToDays $s0 'screenOnSec' 'hourly' $true
+        Add-SegsToDays $s1 'displayOffSec' 'hourlyOff' $false
+        Add-SegsToDays $s3 'sleepSec' $null $false
+
+        $daysList = New-Object System.Collections.Generic.List[object]
+        foreach ($k in ($dailyMap.Keys | Sort-Object)) {
+            $e = $dailyMap[$k]
+            $onSec = [int][math]::Round($e.screenOnSec)
+            $offSec = [int][math]::Round($e.displayOffSec)
+            $slpSec = [int][math]::Round($e.sleepSec)
+            $hArr = @()
+            $hOffArr = @()
+            for ($h = 0; $h -lt 24; $h++) {
+                $hArr += [math]::Round($e.hourly[$h] / 60.0, 1)
+                $hOffArr += [math]::Round($e.hourlyOff[$h] / 60.0, 1)
+            }
+            $daysList.Add(@{
+                date = $k
+                screenOnSec = $onSec
+                displayOffSec = $offSec
+                sleepSec = $slpSec
+                totalAwakeSec = ($onSec + $offSec)
+                hourlyMin = $hArr
+                hourlyOffMin = $hOffArr
+                sessions = $e.sessions.ToArray()
+                isPartial = ($k -eq $endDay.ToString('yyyy-MM-dd'))
+            })
+        }
+
+        @{
+            success = $true
+            generatedAt = $now.ToString('o')
+            oldestLogDate = if ($oldestLog) { $oldestLog.ToString('yyyy-MM-dd') } else { "" }
+            daysCount = $daysList.Count
+            days = $daysList.ToArray()
+        } | ConvertTo-Json -Depth 6 -Compress
+    }
+
     default {
         @{ success = $false; error = "Unknown action $Action" } | ConvertTo-Json
     }

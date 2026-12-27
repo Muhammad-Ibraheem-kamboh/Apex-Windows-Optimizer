@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { ScreenTimeManager } = require('./screentime');
 
 const PORT = 48888;
 const ENGINE_PS1 = path.join(__dirname, 'engine.ps1');
@@ -56,7 +57,8 @@ const HEAVY_ACTIONS = new Set([
     'CleanStorage',
     'OptimizeSSD',
     'LLMMaxBoost',
-    'GetStaticInfo'
+    'GetStaticInfo',
+    'GetScreenTimeHistory'
 ]);
 
 function runEngine(action, args = {}) {
@@ -99,6 +101,10 @@ async function getStaticHardwareInfo() {
 
 // Pre-warm static hardware cache on startup
 getStaticHardwareInfo();
+
+// Initialize Screen Time History + Live App Usage Tracker
+const screenTime = new ScreenTimeManager(runEngine, logActivity);
+screenTime.init();
 
 // Background Auto-Pilot Watchdog (every 2 minutes to save CPU/battery)
 setInterval(async () => {
@@ -376,6 +382,54 @@ const server = http.createServer(async (req, res) => {
 
         if (pathname === '/api/autopilot/logs') {
             sendJson({ logs: activityLogs });
+            return;
+        }
+
+        // Screen Time & App Usage Analytics
+        if (pathname === '/api/screentime/overview') {
+            const q = Object.fromEntries(url.searchParams.entries());
+            sendJson(screenTime.getOverview(q));
+            return;
+        }
+
+        if (pathname === '/api/screentime/day') {
+            const dateStr = url.searchParams.get('date') || '';
+            const detail = screenTime.getDayDetail(dateStr);
+            sendJson(detail, detail.success ? 200 : 400);
+            return;
+        }
+
+        if (pathname === '/api/screentime/status') {
+            sendJson(screenTime.getStatus());
+            return;
+        }
+
+        if (pathname === '/api/screentime/refresh' && req.method === 'POST') {
+            await screenTime.refreshHistory(false);
+            const q = Object.fromEntries(url.searchParams.entries());
+            sendJson(screenTime.getOverview(q));
+            return;
+        }
+
+        if (pathname === '/api/screentime/config' && req.method === 'POST') {
+            const body = await getBody();
+            sendJson({ success: true, status: screenTime.updateConfig(body) });
+            return;
+        }
+
+        if (pathname === '/api/screentime/clear-apps' && req.method === 'POST') {
+            sendJson(screenTime.clearAppData());
+            return;
+        }
+
+        if (pathname === '/api/screentime/export') {
+            const q = Object.fromEntries(url.searchParams.entries());
+            const csv = screenTime.buildCsv(q);
+            res.writeHead(200, {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': 'attachment; filename="apex-screen-time.csv"'
+            });
+            res.end(csv);
             return;
         }
 

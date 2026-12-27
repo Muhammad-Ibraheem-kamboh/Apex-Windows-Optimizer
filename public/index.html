@@ -36,6 +36,11 @@
         <span data-i18n="nav_dashboard">Dashboard</span>
       </div>
 
+      <div class="nav-item" data-tab="screentime">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span data-i18n="nav_screentime">Screen Time</span>
+      </div>
+
       <div class="nav-item" data-tab="memory">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
         <span data-i18n="nav_memory">Memory Engine</span>
@@ -955,6 +960,425 @@
           </button>
         </div>
       </div>
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- TAB: SCREEN TIME & APP USAGE -->
+    <!-- ======================================================== -->
+    <section class="tab-content" id="tab-screentime">
+
+      <!-- Top View Switcher: Vivo Simple (Default) <-> Detailed Toggle -->
+      <div class="st-mode-bar">
+        <div class="st-mode-live">
+          <span class="st-live-dot" id="st-top-live-dot"></span>
+          <span class="st-mode-live-txt" id="st-top-live-txt">Live tracking active</span>
+        </div>
+
+        <div class="st-mode-actions">
+          <label class="st-detailed-toggle" for="st-detailed-switch">
+            <span class="st-detailed-toggle-lbl" id="st-detailed-toggle-lbl" data-i18n="st_toggle_detailed">Detailed</span>
+            <input type="checkbox" id="st-detailed-switch" class="st-switch-input">
+            <span class="st-switch-track"><span class="st-switch-thumb"></span></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- ====================================================== -->
+      <!-- DEFAULT VIEW: VIVO / DIGITAL WELLBEING SIMPLE FORMAT   -->
+      <!-- ====================================================== -->
+      <div id="st-vivo-view" class="st-vivo-shell">
+
+        <!-- Hero Card: Big Ring + Date Stepper + 3 Quick Metrics -->
+        <div class="card st-vivo-hero">
+          <div class="st-vivo-date-nav">
+            <button class="st-vivo-nav-btn" id="st-vivo-prev-day" title="Previous day" aria-label="Previous day">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <div class="st-vivo-date-center">
+              <span class="st-vivo-date-label" id="st-vivo-date-label">Today</span>
+              <span class="st-vivo-date-sub" id="st-vivo-date-sub">--</span>
+            </div>
+            <button class="st-vivo-nav-btn" id="st-vivo-next-day" title="Next day" aria-label="Next day">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+
+          <!-- Big Vivo-Style Ring -->
+          <div class="st-vivo-ring-wrap">
+            <svg id="st-vivo-ring-svg" viewBox="0 0 260 260" class="st-vivo-ring-svg"></svg>
+            <div class="st-vivo-ring-center">
+              <span class="st-vivo-ring-sub" data-i18n="st_vivo_screen_time">Screen time</span>
+              <span class="st-vivo-ring-time" id="st-vivo-ring-time">--</span>
+              <span class="st-vivo-ring-delta" id="st-vivo-ring-delta"></span>
+            </div>
+          </div>
+
+          <!-- Category Legend Pills Under Ring -->
+          <div class="st-vivo-legend" id="st-vivo-legend"></div>
+
+          <!-- 3 Clean Vivo Quick Tiles -->
+          <div class="st-vivo-stats-row">
+            <div class="st-vivo-stat-tile">
+              <span class="st-vivo-stat-icon" style="background: rgba(0, 82, 255, 0.12); color: var(--primary);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              </span>
+              <strong id="st-vivo-stat-avg">--</strong>
+              <span class="st-vivo-stat-lbl" data-i18n="st_vivo_daily_avg">7d Avg</span>
+            </div>
+            <div class="st-vivo-stat-tile">
+              <span class="st-vivo-stat-icon" style="background: rgba(16, 185, 129, 0.14); color: var(--success);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+              </span>
+              <strong id="st-vivo-stat-sessions">0</strong>
+              <span class="st-vivo-stat-lbl" data-i18n="st_vivo_sessions">Sessions</span>
+            </div>
+            <div class="st-vivo-stat-tile">
+              <span class="st-vivo-stat-icon" style="background: rgba(245, 158, 11, 0.16); color: #D97706;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M21 3l-7 7"/><path d="M3 3l7 7"/><path d="M16 21h5v-5"/><path d="M21 21l-7-7"/></svg>
+              </span>
+              <strong id="st-vivo-stat-switches">0</strong>
+              <span class="st-vivo-stat-lbl" data-i18n="st_vivo_switches">Switches</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Clean 7-Day Chart + App Usage Card -->
+        <div class="st-vivo-right">
+          <!-- Vivo 7-Day Bar Chart -->
+          <div class="card st-vivo-week-card">
+            <div class="st-vivo-week-head">
+              <div>
+                <div class="st-vivo-card-title" data-i18n="st_vivo_week_title">This week</div>
+                <div class="st-vivo-card-sub" id="st-vivo-week-sub">Weekly avg: --</div>
+              </div>
+              <div class="st-vivo-week-nav">
+                <button class="st-vivo-nav-btn st-vivo-nav-sm" id="st-vivo-prev-week" title="Previous week" aria-label="Previous week">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <button class="st-vivo-nav-btn st-vivo-nav-sm" id="st-vivo-next-week" title="Next week" aria-label="Next week">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="st-vivo-bars-wrap" id="st-vivo-bars-wrap">
+              <div class="st-vivo-avg-line" id="st-vivo-avg-line"><span>avg</span></div>
+              <div class="st-vivo-bars-scroll" id="st-vivo-bars-scroll" title="Scroll or drag horizontally to browse all days">
+                <div class="st-vivo-bars-track" id="st-vivo-bars-track"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Vivo App Activity List -->
+          <div class="card st-vivo-apps-card">
+            <div class="st-vivo-week-head" style="margin-bottom: 12px;">
+              <div>
+                <div class="st-vivo-card-title" data-i18n="st_vivo_apps_title">App activity</div>
+                <div class="st-vivo-card-sub" id="st-vivo-apps-sub">Most used apps for selected day</div>
+              </div>
+              <button class="st-vivo-link-btn" id="st-vivo-open-detailed" data-i18n="st_vivo_see_details">Detailed →</button>
+            </div>
+            <div id="st-vivo-apps-list" class="st-vivo-apps-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Target & All-Time History Records (Low / High) -->
+      <div class="card st-vivo-records-card" id="st-vivo-records-card">
+        <div class="st-rec-head">
+          <div>
+            <div class="st-vivo-card-title" data-i18n="st_rec_title">Daily Target &amp; All-Time Records</div>
+            <div class="st-vivo-card-sub" id="st-rec-sub">Lowest and highest active screen-on days across your entire history (click to jump)</div>
+          </div>
+          <span class="st-rec-goal-badge" id="st-rec-goal-badge">--</span>
+        </div>
+
+        <div class="st-rec-grid">
+          <!-- All-Time Low -->
+          <button type="button" class="st-rec-tile st-rec-low" id="st-rec-low-btn" title="Jump to lowest day in history">
+            <div class="st-rec-tile-top">
+              <span class="st-rec-pill low" data-i18n="st_rec_low">All-Time Low</span>
+              <span class="st-rec-jump">View →</span>
+            </div>
+            <strong class="st-rec-val" id="st-rec-low-val">--</strong>
+            <span class="st-rec-date" id="st-rec-low-date">--</span>
+          </button>
+
+          <!-- Daily Target Control -->
+          <div class="st-rec-tile st-rec-target">
+            <div class="st-rec-tile-top">
+              <span class="st-rec-pill target" data-i18n="st_rec_target">Daily Target</span>
+              <div class="st-rec-stepper">
+                <button type="button" class="st-rec-step-btn" id="st-target-minus" aria-label="Decrease target">−</button>
+                <button type="button" class="st-rec-step-btn" id="st-target-plus" aria-label="Increase target">+</button>
+              </div>
+            </div>
+            <strong class="st-rec-val" id="st-rec-target-val">8h 00m</strong>
+            <span class="st-rec-date" id="st-rec-target-status">--</span>
+          </div>
+
+          <!-- All-Time High -->
+          <button type="button" class="st-rec-tile st-rec-high" id="st-rec-high-btn" title="Jump to highest day in history">
+            <div class="st-rec-tile-top">
+              <span class="st-rec-pill high" data-i18n="st_rec_high">All-Time High</span>
+              <span class="st-rec-jump">View →</span>
+            </div>
+            <strong class="st-rec-val" id="st-rec-high-val">--</strong>
+            <span class="st-rec-date" id="st-rec-high-date">--</span>
+          </button>
+        </div>
+
+        <!-- Visual Spectrum Bar: Low -> Target -> Selected Day -> High -->
+        <div class="st-rec-spectrum-wrap">
+          <div class="st-rec-spectrum-track">
+            <div class="st-rec-spectrum-fill" id="st-rec-spectrum-fill"></div>
+            <div class="st-rec-marker target" id="st-rec-marker-target" title="Daily target">
+              <span class="st-rec-marker-lbl" id="st-rec-marker-target-lbl">Target</span>
+            </div>
+            <div class="st-rec-marker selected" id="st-rec-marker-sel" title="Selected day">
+              <span class="st-rec-marker-lbl sel" id="st-rec-marker-sel-lbl">Selected</span>
+            </div>
+          </div>
+          <div class="st-rec-spectrum-ends">
+            <span id="st-rec-axis-low">Low: --</span>
+            <span id="st-rec-axis-avg">All-time avg: --</span>
+            <span id="st-rec-axis-high">High: --</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ====================================================== -->
+      <!-- DETAILED VIEW (Hidden by Default, Shown via Toggle!)   -->
+      <!-- ====================================================== -->
+      <div id="st-detailed-view" style="display: none;">
+
+      <!-- Live Tracker Strip -->
+      <div class="st-live-strip" id="st-live-strip">
+        <div class="st-live-left">
+          <span class="st-live-dot" id="st-live-dot"></span>
+          <div class="st-live-meta">
+            <span class="st-live-label" id="st-live-state">Live App Tracker Initializing...</span>
+            <span class="st-live-sub" id="st-live-sub">Privacy-safe: tracks process name only (no window titles)</span>
+          </div>
+        </div>
+        <div class="st-live-controls">
+          <label class="st-inline-select" title="Pause app tracking when idle">
+            <span data-i18n="st_idle_lbl">Idle pause:</span>
+            <select id="st-idle-select">
+              <option value="2">2 min</option>
+              <option value="5" selected>5 min</option>
+              <option value="10">10 min</option>
+              <option value="15">15 min</option>
+              <option value="0">Off</option>
+            </select>
+          </label>
+          <button class="btn btn-secondary btn-sm" id="st-btn-toggle-track">Pause</button>
+          <button class="btn btn-secondary btn-sm" id="st-btn-refresh-logs" data-i18n="st_sync_logs">Sync Logs</button>
+          <button class="btn btn-secondary btn-sm" id="st-btn-export" data-i18n="st_export_csv">Export CSV</button>
+        </div>
+      </div>
+
+      <!-- Flexible Range Toolbar -->
+      <div class="st-toolbar">
+        <div class="st-pill-group" id="st-range-pills">
+          <button class="st-pill" data-range="today" data-i18n="st_r_today">Today</button>
+          <button class="st-pill" data-range="7">7D</button>
+          <button class="st-pill" data-range="14">14D</button>
+          <button class="st-pill" data-range="30">30D</button>
+          <button class="st-pill active" data-range="49">7W</button>
+          <button class="st-pill" data-range="all" data-i18n="st_r_all">All</button>
+        </div>
+
+        <div class="st-date-range">
+          <input type="date" id="st-date-from" class="st-date-input" aria-label="From date">
+          <span class="st-date-sep">→</span>
+          <input type="date" id="st-date-to" class="st-date-input" aria-label="To date">
+          <button class="btn btn-primary btn-sm" id="st-btn-apply-range" data-i18n="st_apply">Apply</button>
+        </div>
+      </div>
+
+      <!-- KPI Summary Strip -->
+      <div class="st-kpi-grid">
+        <div class="card st-kpi-card">
+          <span class="st-kpi-label" data-i18n="st_kpi_total">Total Screen Time</span>
+          <div class="st-kpi-value-row">
+            <span class="st-kpi-value" id="st-kpi-total">--</span>
+            <span class="st-delta-pill" id="st-kpi-delta" style="display:none;">--</span>
+          </div>
+          <span class="st-kpi-sub" id="st-kpi-range-sub">Loading history...</span>
+        </div>
+
+        <div class="card st-kpi-card">
+          <span class="st-kpi-label" data-i18n="st_kpi_avg">Daily Average</span>
+          <div class="st-kpi-value-row">
+            <span class="st-kpi-value" id="st-kpi-avg">--</span>
+          </div>
+          <span class="st-kpi-sub" id="st-kpi-awake-sub">Screen-on per day</span>
+        </div>
+
+        <div class="card st-kpi-card">
+          <span class="st-kpi-label" data-i18n="st_kpi_peak">Peak Day</span>
+          <div class="st-kpi-value-row">
+            <span class="st-kpi-value" id="st-kpi-peak">--</span>
+          </div>
+          <span class="st-kpi-sub" id="st-kpi-peak-sub">--</span>
+        </div>
+
+        <div class="card st-kpi-card">
+          <span class="st-kpi-label" data-i18n="st_kpi_topapp">Top Tracked App</span>
+          <div class="st-kpi-value-row">
+            <span class="st-kpi-value st-kpi-value-sm" id="st-kpi-topapp">--</span>
+          </div>
+          <span class="st-kpi-sub" id="st-kpi-topapp-sub">Live tracking active</span>
+        </div>
+      </div>
+
+      <!-- Main Interactive Chart Card -->
+      <div class="card st-chart-card">
+        <div class="st-chart-header">
+          <div>
+            <div class="card-title" style="margin-bottom:2px;" data-i18n="st_chart_title">Daily Screen Time Trend</div>
+            <div class="st-chart-subtitle" id="st-chart-subtitle">Click any bar or point to inspect that day's hourly activity &amp; apps</div>
+          </div>
+
+          <div class="st-chart-controls">
+            <div class="st-pill-group st-pill-sm" id="st-metric-pills">
+              <button class="st-pill active" data-metric="screenOnSec" data-i18n="st_m_on">Screen-On</button>
+              <button class="st-pill" data-metric="totalAwakeSec" data-i18n="st_m_awake">Awake</button>
+              <button class="st-pill" data-metric="displayOffSec" data-i18n="st_m_off">Idle</button>
+              <button class="st-pill" data-metric="sleepSec" data-i18n="st_m_sleep">Sleep</button>
+            </div>
+            <div class="st-pill-group st-pill-sm" id="st-charttype-pills">
+              <button class="st-pill active" data-ctype="bar" data-i18n="st_c_bars">Bars</button>
+              <button class="st-pill" data-ctype="line" data-i18n="st_c_line">Line</button>
+              <button class="st-pill" data-ctype="stacked" data-i18n="st_c_stack">Stacked</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="st-main-chart-wrap" id="st-main-chart-wrap">
+          <div class="st-empty-state" id="st-chart-empty" style="display:none;">
+            Loading Windows power &amp; session logs...
+          </div>
+          <svg id="st-main-svg" class="st-main-svg" preserveAspectRatio="none"></svg>
+          <div class="st-tooltip" id="st-tooltip"></div>
+        </div>
+
+        <div class="st-legend-row" id="st-legend-row">
+          <span class="st-legend-item"><i class="st-dot" style="background: var(--primary);"></i> Screen-On</span>
+          <span class="st-legend-item"><i class="st-dot" style="background: #F59E0B;"></i> Display-Off (Awake)</span>
+          <span class="st-legend-item"><i class="st-dot" style="background: #8B5CF6;"></i> Sleep (S3)</span>
+          <span class="st-legend-item"><i class="st-dash"></i> Daily Average</span>
+        </div>
+      </div>
+
+      <!-- Day Inspector + Weekday Pattern -->
+      <div class="st-split-grid">
+        <!-- Selected Day 24h Inspector -->
+        <div class="card st-day-card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <span class="card-title" id="st-day-title">Selected Day</span>
+              <div class="st-chart-subtitle" id="st-day-subtitle">Hourly screen-on timeline</div>
+            </div>
+            <span class="badge" id="st-day-total-badge">--</span>
+          </div>
+
+          <div class="st-day-stats-row">
+            <div class="st-mini-stat">
+              <span class="st-mini-lbl">Screen-On</span>
+              <strong id="st-day-on">--</strong>
+            </div>
+            <div class="st-mini-stat">
+              <span class="st-mini-lbl">Display-Off</span>
+              <strong id="st-day-off">--</strong>
+            </div>
+            <div class="st-mini-stat">
+              <span class="st-mini-lbl">Sleep</span>
+              <strong id="st-day-sleep">--</strong>
+            </div>
+          </div>
+
+          <div class="st-hourly-wrap">
+            <svg id="st-hourly-svg" class="st-hourly-svg"></svg>
+            <div class="st-tooltip" id="st-hourly-tooltip"></div>
+          </div>
+
+          <div class="st-sessions-wrap">
+            <div class="st-sessions-title" data-i18n="st_sessions_title">Active Sessions</div>
+            <div class="st-sessions-list" id="st-sessions-list"></div>
+          </div>
+        </div>
+
+        <!-- Weekday Pattern -->
+        <div class="card st-weekday-card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <span class="card-title" data-i18n="st_weekday_title">Weekly Rhythm</span>
+              <div class="st-chart-subtitle" data-i18n="st_weekday_sub">Average screen-on time by day of week</div>
+            </div>
+          </div>
+          <div class="st-weekday-wrap">
+            <svg id="st-weekday-svg" class="st-weekday-svg"></svg>
+          </div>
+          <div class="st-weekday-insight" id="st-weekday-insight">Calculating pattern...</div>
+        </div>
+      </div>
+
+      <!-- Mobile-Style App Usage Breakdown -->
+      <div class="card st-apps-card">
+        <div class="st-chart-header" style="margin-bottom:14px;">
+          <div>
+            <div class="card-title" style="margin-bottom:2px;" data-i18n="st_apps_title">App Usage Breakdown</div>
+            <div class="st-chart-subtitle" id="st-apps-subtitle">Like phone Screen Time — see which apps use your laptop most</div>
+          </div>
+          <div class="st-chart-controls">
+            <div class="st-pill-group st-pill-sm" id="st-apps-scope-pills">
+              <button class="st-pill active" data-scope="range" data-i18n="st_scope_range">Selected Range</button>
+              <button class="st-pill" data-scope="day" data-i18n="st_scope_day">Selected Day</button>
+            </div>
+            <input type="text" id="st-app-search" class="st-search-input" placeholder="Search apps...">
+            <select id="st-app-sort" class="st-sort-select" aria-label="Sort apps">
+              <option value="time">Most Used</option>
+              <option value="switches">Most Switches</option>
+              <option value="name">A – Z</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="st-btn-clear-apps" data-i18n="st_clear_apps">Clear</button>
+          </div>
+        </div>
+
+        <div class="st-cat-pills" id="st-cat-pills">
+          <button class="st-pill st-cat-pill active" data-cat="All">All</button>
+          <button class="st-pill st-cat-pill" data-cat="Coding & Dev">Coding &amp; Dev</button>
+          <button class="st-pill st-cat-pill" data-cat="Browsers">Browsers</button>
+          <button class="st-pill st-cat-pill" data-cat="Chat & Social">Chat &amp; Social</button>
+          <button class="st-pill st-cat-pill" data-cat="Media">Media</button>
+          <button class="st-pill st-cat-pill" data-cat="Docs & Study">Docs &amp; Study</button>
+          <button class="st-pill st-cat-pill" data-cat="System & Other">System &amp; Other</button>
+        </div>
+
+        <div class="st-apps-layout">
+          <!-- Interactive Donut Chart -->
+          <div class="st-donut-panel">
+            <div class="st-donut-wrap">
+              <svg id="st-donut-svg" viewBox="0 0 220 220" class="st-donut-svg"></svg>
+              <div class="st-donut-center">
+                <span class="st-donut-val" id="st-donut-val">0m</span>
+                <span class="st-donut-lbl" id="st-donut-lbl">Tracked Apps</span>
+              </div>
+            </div>
+            <div class="st-cat-legend" id="st-cat-legend"></div>
+          </div>
+
+          <!-- Ranked App Bars -->
+          <div class="st-apps-list" id="st-apps-list"></div>
+        </div>
+
+        <div class="st-honest-note" id="st-honest-note">
+          Total screen-on history (past 7+ weeks) is read directly from Windows Event Logs. Per-app focus tracking started when Apex Live Tracker was first launched and records automatically while Apex runs in the background.
+        </div>
+      </div>
+      </div><!-- /#st-detailed-view -->
+
     </section>
 
   </main>

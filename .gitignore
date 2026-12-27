@@ -17,6 +17,9 @@ yarn-error.log*
 .env.local
 *.log
 autopilot.config.json
+screentime.data.json
+screentime.config.json
+screentime.history.cache.json
 
 # OS-specific
 Thumbs.db

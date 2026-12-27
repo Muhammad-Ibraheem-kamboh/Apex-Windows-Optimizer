@@ -6,6 +6,7 @@ const I18N = {
   en: {
     // Navigation
     nav_dashboard: "Dashboard",
+    nav_screentime: "Screen Time",
     nav_memory: "Memory Engine",
     nav_storage: "Storage Vault",
     nav_network: "Network & Ping",
@@ -25,6 +26,8 @@ const I18N = {
     // Header Titles per Tab
     title_dashboard: "System Dashboard",
     sub_dashboard: "Real-time hardware telemetry and background maintenance",
+    title_screentime: "Screen Time & App Usage",
+    sub_screentime: "Daily activity graphs, 24-hour timeline, and per-app focus breakdown",
     title_memory: "Memory Engine",
     sub_memory: "Working-set optimization, cache flushing, and process management",
     title_storage: "Storage Vault",
@@ -171,11 +174,49 @@ const I18N = {
     auto_stor_sub: "Cleans expired temporary files and update cache every 6 hours",
     auto_bat_title: "85% Battery Safe Cap Alert",
     auto_bat_sub: "Notifies when battery charges to safe ceiling to prevent cell swelling",
-    logs_title: "Engine Activity Logs"
+    logs_title: "Engine Activity Logs",
+    st_idle_lbl: "Idle pause:",
+    st_sync_logs: "Sync Logs",
+    st_export_csv: "Export CSV",
+    st_r_today: "Today",
+    st_r_all: "All",
+    st_apply: "Apply",
+    st_kpi_total: "Total Screen Time",
+    st_kpi_avg: "Daily Average",
+    st_kpi_peak: "Peak Day",
+    st_kpi_topapp: "Top Tracked App",
+    st_chart_title: "Daily Screen Time Trend",
+    st_m_on: "Screen-On",
+    st_m_awake: "Awake",
+    st_m_off: "Idle",
+    st_m_sleep: "Sleep",
+    st_c_bars: "Bars",
+    st_c_line: "Line",
+    st_c_stack: "Stacked",
+    st_sessions_title: "Active Sessions",
+    st_weekday_title: "Weekly Rhythm",
+    st_weekday_sub: "Average screen-on time by day of week",
+    st_apps_title: "App Usage Breakdown",
+    st_scope_range: "Selected Range",
+    st_scope_day: "Selected Day",
+    st_clear_apps: "Clear",
+    st_toggle_detailed: "Detailed",
+    st_vivo_screen_time: "Screen time",
+    st_vivo_daily_avg: "7d Avg",
+    st_vivo_sessions: "Sessions",
+    st_vivo_switches: "Switches",
+    st_vivo_week_title: "This week",
+    st_vivo_apps_title: "App activity",
+    st_vivo_see_details: "Detailed →",
+    st_rec_title: "Daily Target & All-Time Records",
+    st_rec_low: "All-Time Low",
+    st_rec_high: "All-Time High",
+    st_rec_target: "Daily Target"
   },
   ur: {
     // Navigation
     nav_dashboard: "ڈیش بورڈ",
+    nav_screentime: "اسکرین ٹائم",
     nav_memory: "میموری اور ریم",
     nav_storage: "اسٹوریج والٹ",
     nav_network: "نیٹ ورک اور پنگ",
@@ -195,6 +236,20 @@ const I18N = {
     // Header Titles per Tab
     title_dashboard: "سسٹم ڈیش بورڈ",
     sub_dashboard: "ہارڈ ویئر کی لائیو معلومات اور بیک گراؤنڈ مینٹیننس",
+    title_screentime: "اسکرین ٹائم اور ایپ استعمال",
+    sub_screentime: "روزانہ گراف، 24 گھنٹے کی ٹائم لائن اور ہر ایپ کا استعمال",
+    st_toggle_detailed: "تفصیلی",
+    st_vivo_screen_time: "اسکرین ٹائم",
+    st_vivo_daily_avg: "7 دن اوسط",
+    st_vivo_sessions: "سیشنز",
+    st_vivo_switches: "ایپ سوئچ",
+    st_vivo_week_title: "اس ہفتے",
+    st_vivo_apps_title: "ایپ استعمال",
+    st_vivo_see_details: "تفصیلی ←",
+    st_rec_title: "روزانہ ہدف اور پوری ہسٹری کا ریکارڈ",
+    st_rec_low: "سب سے کم دن",
+    st_rec_high: "سب سے زیادہ دن",
+    st_rec_target: "روزانہ ہدف",
     title_memory: "ریم اور میموری انجن",
     sub_memory: "فالتو ریم خالی کریں اور بیک گراؤنڈ پروسیسز روکیں",
     title_storage: "اسٹوریج والٹ",
@@ -459,6 +514,11 @@ function initNavigation() {
 
       if (tabId === 'utilities') {
         fetchDevTools();
+      }
+
+      if (tabId === 'screentime') {
+        loadScreenTimeOverview();
+        pollScreenTimeStatus();
       }
     });
   });
@@ -1312,4 +1372,1646 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Silent initial storage scan (no intrusive toast on launch)
   setTimeout(() => scanStorage(true), 1000);
+
+  // Initialize Screen Time module
+  initScreenTime();
 });
+
+// =====================================================================
+// SCREEN TIME & LIVE APP USAGE ANALYTICS ENGINE
+// =====================================================================
+const stState = {
+  detailedMode: false,    // DEFAULT: Vivo simple mobile-style format!
+  rangeMode: '49',        // 'today' | '7' | '14' | '30' | '49' | 'all' | 'custom'
+  customFrom: '',
+  customTo: '',
+  metric: 'screenOnSec',  // 'screenOnSec' | 'totalAwakeSec' | 'displayOffSec' | 'sleepSec'
+  chartType: 'bar',       // 'bar' | 'line' | 'stacked'
+  selectedDate: null,
+  vivoWeekOffset: 0,      // kept for compatibility
+  vivoAllDays: [],
+  vivoStripKey: '',
+  vivoMaxSec: 14 * 3600,
+  vivoDragMoved: false,
+  dailyTargetMin: Math.max(60, Math.min(1080, parseInt(localStorage.getItem('apex_st_target_min') || '480', 10) || 480)),
+  allTimeLowDate: null,
+  allTimeHighDate: null,
+  appsScope: 'range',     // 'range' | 'day'
+  appCategory: 'All',
+  appSearch: '',
+  appSort: 'time',        // 'time' | 'switches' | 'name'
+  overview: null,
+  dayDetail: null,
+  statusTimer: null
+};
+
+const ST_SVG_NS = 'http://www.w3.org/2000/svg';
+
+function stEl(tag, attrs = {}, parent = null) {
+  const el = document.createElementNS(ST_SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, String(v));
+  }
+  if (parent) parent.appendChild(el);
+  return el;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtDur(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s}s`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h === 0) return `${m}m`;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+function fmtDurLong(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return `${m}m ${String(r).padStart(2, '0')}s`;
+  return `${r}s`;
+}
+
+function fmtDateNice(iso) {
+  if (!iso) return '--';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function fmtDateShort(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function fmtDayName(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function buildRangeQuery() {
+  if (stState.rangeMode === 'custom' && stState.customFrom && stState.customTo) {
+    return `from=${encodeURIComponent(stState.customFrom)}&to=${encodeURIComponent(stState.customTo)}`;
+  }
+  if (stState.rangeMode === 'today') return 'range=today';
+  if (stState.rangeMode === 'all') return 'range=all';
+  return `days=${encodeURIComponent(stState.rangeMode)}`;
+}
+
+function setDetailedMode(enabled, scrollToApps = false) {
+  stState.detailedMode = Boolean(enabled);
+  const sw = document.getElementById('st-detailed-switch');
+  const vivoEl = document.getElementById('st-vivo-view');
+  const recEl = document.getElementById('st-vivo-records-card');
+  const detEl = document.getElementById('st-detailed-view');
+  if (sw) sw.checked = stState.detailedMode;
+  if (vivoEl) vivoEl.style.display = stState.detailedMode ? 'none' : 'grid';
+  if (recEl) recEl.style.display = stState.detailedMode ? 'none' : 'block';
+  if (detEl) detEl.style.display = stState.detailedMode ? 'block' : 'none';
+
+  requestAnimationFrame(() => {
+    if (stState.detailedMode) {
+      if (stState.overview) {
+        renderMainScreenTimeChart(stState.overview);
+        renderWeekdayChart(stState.overview.weekdayPattern || []);
+      }
+      if (stState.dayDetail) renderDayInspector(stState.dayDetail);
+      renderAppsSection();
+      if (scrollToApps) {
+        const appsCard = document.querySelector('.st-apps-card');
+        if (appsCard) appsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } else {
+      renderVivoView();
+    }
+  });
+}
+
+function initScreenTime() {
+  // Detailed <-> Vivo Simple toggle switch
+  const detSwitch = document.getElementById('st-detailed-switch');
+  if (detSwitch) {
+    detSwitch.checked = false;
+    detSwitch.addEventListener('change', () => {
+      setDetailedMode(detSwitch.checked);
+    });
+  }
+
+  // Vivo "Detailed ->" button inside App Activity card
+  const openDetBtn = document.getElementById('st-vivo-open-detailed');
+  if (openDetBtn) {
+    openDetBtn.addEventListener('click', () => {
+      stState.appsScope = 'day';
+      document.querySelectorAll('#st-apps-scope-pills .st-pill').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-scope') === 'day');
+      });
+      setDetailedMode(true, true);
+    });
+  }
+
+  // Vivo day stepper (< / >)
+  const prevDayBtn = document.getElementById('st-vivo-prev-day');
+  const nextDayBtn = document.getElementById('st-vivo-next-day');
+  if (prevDayBtn) {
+    prevDayBtn.addEventListener('click', () => stepVivoDay(-1));
+  }
+  if (nextDayBtn) {
+    nextDayBtn.addEventListener('click', () => stepVivoDay(1));
+  }
+
+  // Vivo week horizontal smooth slide (< / >)
+  const prevWeekBtn = document.getElementById('st-vivo-prev-week');
+  const nextWeekBtn = document.getElementById('st-vivo-next-week');
+  if (prevWeekBtn) {
+    prevWeekBtn.addEventListener('click', () => {
+      const scroller = document.getElementById('st-vivo-bars-scroll');
+      if (!scroller) return;
+      const pageW = scroller.clientWidth || 300;
+      scroller.scrollBy({ left: -pageW, behavior: 'smooth' });
+    });
+  }
+  if (nextWeekBtn) {
+    nextWeekBtn.addEventListener('click', () => {
+      const scroller = document.getElementById('st-vivo-bars-scroll');
+      if (!scroller) return;
+      const pageW = scroller.clientWidth || 300;
+      scroller.scrollBy({ left: pageW, behavior: 'smooth' });
+    });
+  }
+
+  // Bind horizontal mouse drag, wheel-to-horizontal, and live scroll updates on Vivo bar strip
+  initVivoScrollerInteractions();
+
+  // Daily Target steppers (- / + 30 min) and All-Time Low/High quick-jump buttons
+  const tMinus = document.getElementById('st-target-minus');
+  const tPlus = document.getElementById('st-target-plus');
+  if (tMinus) {
+    tMinus.addEventListener('click', () => {
+      stState.dailyTargetMin = Math.max(60, stState.dailyTargetMin - 30);
+      localStorage.setItem('apex_st_target_min', String(stState.dailyTargetMin));
+      renderVivoRecordsCard();
+    });
+  }
+  if (tPlus) {
+    tPlus.addEventListener('click', () => {
+      stState.dailyTargetMin = Math.min(1080, stState.dailyTargetMin + 30);
+      localStorage.setItem('apex_st_target_min', String(stState.dailyTargetMin));
+      renderVivoRecordsCard();
+    });
+  }
+
+  const jumpToRecordDate = (dateStr) => {
+    if (!dateStr) return;
+    stState.selectedDate = dateStr;
+    renderVivoView();
+    scrollVivoSelectedIntoView(true);
+    loadDayDetail(dateStr);
+  };
+  const lowBtn = document.getElementById('st-rec-low-btn');
+  const highBtn = document.getElementById('st-rec-high-btn');
+  if (lowBtn) lowBtn.addEventListener('click', () => jumpToRecordDate(stState.allTimeLowDate));
+  if (highBtn) highBtn.addEventListener('click', () => jumpToRecordDate(stState.allTimeHighDate));
+
+  // Range pills
+  document.querySelectorAll('#st-range-pills .st-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#st-range-pills .st-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stState.rangeMode = btn.getAttribute('data-range');
+      loadScreenTimeOverview();
+    });
+  });
+
+  // Custom date range
+  const applyBtn = document.getElementById('st-btn-apply-range');
+  if (applyBtn) {
+    applyBtn.addEventListener('click', () => {
+      const from = document.getElementById('st-date-from').value;
+      const to = document.getElementById('st-date-to').value;
+      if (!from || !to) {
+        showToast('Pick both From and To dates first.', true);
+        return;
+      }
+      stState.rangeMode = 'custom';
+      stState.customFrom = from;
+      stState.customTo = to;
+      document.querySelectorAll('#st-range-pills .st-pill').forEach(b => b.classList.remove('active'));
+      loadScreenTimeOverview();
+    });
+  }
+
+  // Metric pills
+  document.querySelectorAll('#st-metric-pills .st-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#st-metric-pills .st-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stState.metric = btn.getAttribute('data-metric');
+      if (stState.overview) renderMainScreenTimeChart(stState.overview);
+    });
+  });
+
+  // Chart type pills
+  document.querySelectorAll('#st-charttype-pills .st-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#st-charttype-pills .st-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stState.chartType = btn.getAttribute('data-ctype');
+      if (stState.overview) renderMainScreenTimeChart(stState.overview);
+    });
+  });
+
+  // Apps scope toggle
+  document.querySelectorAll('#st-apps-scope-pills .st-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#st-apps-scope-pills .st-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stState.appsScope = btn.getAttribute('data-scope');
+      renderAppsSection();
+    });
+  });
+
+  // Category filter pills
+  document.querySelectorAll('#st-cat-pills .st-cat-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#st-cat-pills .st-cat-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      stState.appCategory = btn.getAttribute('data-cat');
+      renderAppsSection();
+    });
+  });
+
+  // App search & sort
+  const searchEl = document.getElementById('st-app-search');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => {
+      stState.appSearch = searchEl.value.trim().toLowerCase();
+      renderAppsSection();
+    });
+  }
+  const sortEl = document.getElementById('st-app-sort');
+  if (sortEl) {
+    sortEl.addEventListener('change', () => {
+      stState.appSort = sortEl.value;
+      renderAppsSection();
+    });
+  }
+
+  // Live tracker controls
+  const toggleBtn = document.getElementById('st-btn-toggle-track');
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', async () => {
+      const enabledNow = toggleBtn.dataset.enabled === 'true';
+      try {
+        const res = await fetch(`${API_BASE}/api/screentime/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !enabledNow })
+        });
+        const data = await res.json();
+        if (data.status) applyLiveStatus(data.status);
+        showToast(!enabledNow ? 'Live app tracking resumed.' : 'Live app tracking paused.');
+      } catch {
+        showToast('Failed to update tracker.', true);
+      }
+    });
+  }
+
+  const idleSelect = document.getElementById('st-idle-select');
+  if (idleSelect) {
+    idleSelect.addEventListener('change', async () => {
+      const val = parseInt(idleSelect.value, 10);
+      try {
+        const res = await fetch(`${API_BASE}/api/screentime/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idleMinutes: val })
+        });
+        const data = await res.json();
+        if (data.status) applyLiveStatus(data.status);
+        showToast(val === 0 ? 'Idle pause disabled.' : `Tracking pauses after ${val} min idle.`);
+      } catch {}
+    });
+  }
+
+  const refreshLogsBtn = document.getElementById('st-btn-refresh-logs');
+  if (refreshLogsBtn) {
+    refreshLogsBtn.addEventListener('click', async () => {
+      refreshLogsBtn.disabled = true;
+      refreshLogsBtn.textContent = 'Syncing...';
+      showToast('Scanning Windows power & session logs...');
+      try {
+        const res = await fetch(`${API_BASE}/api/screentime/refresh?${buildRangeQuery()}`, { method: 'POST' });
+        const data = await res.json();
+        if (data && data.success) {
+          stState.overview = data;
+          renderScreenTimeOverview(data);
+          showToast(`Synced ${data.days.length} days successfully.`);
+        }
+      } catch {
+        showToast('Could not sync Windows logs.', true);
+      } finally {
+        refreshLogsBtn.disabled = false;
+        refreshLogsBtn.textContent = I18N[currentLang].st_sync_logs || 'Sync Logs';
+      }
+    });
+  }
+
+  const exportBtn = document.getElementById('st-btn-export');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      window.location.href = `${API_BASE}/api/screentime/export?${buildRangeQuery()}`;
+      showToast('Downloading screen time CSV...');
+    });
+  }
+
+  const clearBtn = document.getElementById('st-btn-clear-apps');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', async () => {
+      if (!confirm('Clear all recorded per-app usage data? (Windows screen-on history will stay intact.)')) return;
+      try {
+        await fetch(`${API_BASE}/api/screentime/clear-apps`, { method: 'POST' });
+        showToast('Per-app tracking data cleared.');
+        loadScreenTimeOverview();
+      } catch {
+        showToast('Failed to clear app data.', true);
+      }
+    });
+  }
+
+  // Re-render SVG charts smoothly on window resize
+  let resizeT = null;
+  window.addEventListener('resize', () => {
+    if (currentTab !== 'screentime') return;
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => {
+      if (stState.detailedMode) {
+        if (stState.overview) {
+          renderMainScreenTimeChart(stState.overview);
+          renderWeekdayChart(stState.overview.weekdayPattern || []);
+        }
+        if (stState.dayDetail) renderHourlyChart(stState.dayDetail);
+      } else {
+        updateVivoVisibleStats();
+      }
+    }, 150);
+  });
+
+  // Live poll every 4 seconds (only active when on Screen Time tab)
+  stState.statusTimer = setInterval(() => {
+    if (currentTab === 'screentime') {
+      pollScreenTimeStatus();
+    }
+  }, 4000);
+}
+
+async function pollScreenTimeStatus() {
+  try {
+    const res = await fetch(`${API_BASE}/api/screentime/status`);
+    if (!res.ok) return;
+    const status = await res.json();
+    applyLiveStatus(status);
+    // If history finished warming in the background, reload overview automatically
+    if (status.historyReady && stState.overview && stState.overview.days.length === 0) {
+      loadScreenTimeOverview();
+    }
+  } catch {}
+}
+
+function applyLiveStatus(status) {
+  const dot = document.getElementById('st-live-dot');
+  const label = document.getElementById('st-live-state');
+  const sub = document.getElementById('st-live-sub');
+  const toggleBtn = document.getElementById('st-btn-toggle-track');
+  const idleSelect = document.getElementById('st-idle-select');
+
+  if (toggleBtn) {
+    toggleBtn.dataset.enabled = status.enabled ? 'true' : 'false';
+    toggleBtn.textContent = status.enabled ? 'Pause' : 'Resume';
+  }
+  if (idleSelect && document.activeElement !== idleSelect) {
+    idleSelect.value = String(status.idleMinutes ?? 5);
+  }
+
+  // Mirror live state to compact top bar (visible in both Vivo & Detailed modes)
+  const topDot = document.getElementById('st-top-live-dot');
+  const topTxt = document.getElementById('st-top-live-txt');
+  if (topDot && topTxt) {
+    topDot.classList.remove('idle', 'paused');
+    if (!status.enabled) {
+      topDot.classList.add('paused');
+      topTxt.textContent = 'App tracking paused';
+    } else if (status.isIdle) {
+      topDot.classList.add('idle');
+      topTxt.textContent = `Idle (${fmtDur(status.idleSec || 0)}) • tracking paused`;
+    } else if (status.currentApp) {
+      topTxt.textContent = `Live: ${status.currentApp.name} • ${fmtDurLong(status.currentApp.sessionSec)}`;
+    } else {
+      topTxt.textContent = 'Live app tracker active';
+    }
+  }
+
+  if (!dot || !label || !sub) return;
+
+  dot.classList.remove('idle', 'paused');
+  if (!status.enabled) {
+    dot.classList.add('paused');
+    label.textContent = 'App Tracker Paused';
+    sub.textContent = 'Click Resume to continue recording active app focus';
+  } else if (status.isIdle) {
+    dot.classList.add('idle');
+    label.textContent = 'Paused (Idle / Locked)';
+    sub.textContent = `No input for ${fmtDur(status.idleSec || 0)} — AFK time is not counted`;
+  } else if (status.currentApp) {
+    label.textContent = `Live: ${status.currentApp.name} (${fmtDurLong(status.currentApp.sessionSec)})`;
+    sub.textContent = `${status.currentApp.category} • Privacy-safe (process name only, no window titles)`;
+  } else {
+    label.textContent = 'Live App Tracker Active';
+    sub.textContent = 'Privacy-safe: tracks process name only (no window titles)';
+  }
+
+  const note = document.getElementById('st-honest-note');
+  if (note && status.trackingStartedAt) {
+    const startDt = new Date(status.trackingStartedAt);
+    const oldest = status.oldestLogDate ? ` (since ${fmtDateShort(status.oldestLogDate)})` : '';
+    note.textContent = `Total screen-on history${oldest} comes directly from Windows Event Logs (Kernel-Power 566). Per-app focus tracking started on ${startDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${startDt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} and records automatically while Apex runs.`;
+  }
+}
+
+async function loadScreenTimeOverview() {
+  try {
+    const [res, allRes] = await Promise.all([
+      fetch(`${API_BASE}/api/screentime/overview?${buildRangeQuery()}`),
+      fetch(`${API_BASE}/api/screentime/overview?range=all`)
+    ]);
+    if (!res.ok) throw new Error('overview fetch failed');
+    const data = await res.json();
+    if (allRes.ok) {
+      const allData = await allRes.json();
+      if (allData && Array.isArray(allData.days)) {
+        stState.vivoAllDays = allData.days;
+      }
+    }
+    stState.overview = data;
+    renderScreenTimeOverview(data);
+  } catch {
+    const empty = document.getElementById('st-chart-empty');
+    if (empty) {
+      empty.style.display = 'flex';
+      empty.textContent = 'Could not load screen time data. Make sure Apex server is running.';
+    }
+  }
+}
+
+function renderScreenTimeOverview(data) {
+  if (data.status) applyLiveStatus(data.status);
+
+  // Sync date inputs to active range
+  const fromEl = document.getElementById('st-date-from');
+  const toEl = document.getElementById('st-date-to');
+  if (fromEl && data.range && data.range.from) fromEl.value = data.range.from;
+  if (toEl && data.range && data.range.to) toEl.value = data.range.to;
+  if (data.range && data.range.availableMin) {
+    if (fromEl) fromEl.min = data.range.availableMin;
+    if (toEl) toEl.min = data.range.availableMin;
+  }
+  if (data.range && data.range.availableMax) {
+    if (fromEl) fromEl.max = data.range.availableMax;
+    if (toEl) toEl.max = data.range.availableMax;
+  }
+
+  // KPI cards
+  const sum = data.summary || {};
+  const totalEl = document.getElementById('st-kpi-total');
+  const avgEl = document.getElementById('st-kpi-avg');
+  const peakEl = document.getElementById('st-kpi-peak');
+  const peakSub = document.getElementById('st-kpi-peak-sub');
+  const topAppEl = document.getElementById('st-kpi-topapp');
+  const topAppSub = document.getElementById('st-kpi-topapp-sub');
+  const rangeSub = document.getElementById('st-kpi-range-sub');
+  const deltaEl = document.getElementById('st-kpi-delta');
+  const awakeSub = document.getElementById('st-kpi-awake-sub');
+
+  if (totalEl) totalEl.textContent = fmtDur(sum.totalScreenOnSec || 0);
+  if (avgEl) avgEl.textContent = fmtDur(sum.avgScreenOnSec || 0);
+  if (rangeSub) {
+    rangeSub.textContent = data.range && data.range.count
+      ? `${fmtDateShort(data.range.from)} – ${fmtDateShort(data.range.to)} (${data.range.count}d)`
+      : 'Syncing Windows Event Logs...';
+  }
+  if (awakeSub) {
+    awakeSub.textContent = `Idle awake: ${fmtDur(sum.totalDisplayOffSec || 0)} total`;
+  }
+  if (deltaEl) {
+    if (sum.prevDeltaPct !== null && sum.prevDeltaPct !== undefined) {
+      deltaEl.style.display = 'inline-block';
+      const arrow = sum.prevDeltaPct >= 0 ? '↑' : '↓';
+      deltaEl.textContent = `${arrow} ${Math.abs(sum.prevDeltaPct)}% vs prev`;
+      deltaEl.className = `st-delta-pill ${sum.prevDeltaPct > 5 ? 'up' : (sum.prevDeltaPct < -5 ? 'down' : '')}`;
+    } else {
+      deltaEl.style.display = 'none';
+    }
+  }
+  if (peakEl && sum.peakDay) {
+    peakEl.textContent = fmtDur(sum.peakDay.screenOnSec);
+    if (peakSub) peakSub.textContent = fmtDateNice(sum.peakDay.date);
+  } else if (peakEl) {
+    peakEl.textContent = '--';
+    if (peakSub) peakSub.textContent = '--';
+  }
+  if (topAppEl && sum.topApp) {
+    topAppEl.textContent = sum.topApp.name;
+    if (topAppSub) topAppSub.textContent = `${fmtDurLong(sum.topApp.seconds)} (${sum.topApp.percent}%)`;
+  } else if (topAppEl) {
+    topAppEl.textContent = 'Recording...';
+    if (topAppSub) topAppSub.textContent = 'Starts building right away';
+  }
+
+  // Ensure selectedDate belongs to current range (default: latest day)
+  if (data.days && data.days.length > 0) {
+    const exists = data.days.some(d => d.date === stState.selectedDate);
+    if (!exists) {
+      stState.selectedDate = data.days[data.days.length - 1].date;
+    }
+  } else {
+    stState.selectedDate = null;
+  }
+
+  if (stState.detailedMode) {
+    renderMainScreenTimeChart(data);
+    renderWeekdayChart(data.weekdayPattern || []);
+    renderAppsSection();
+  } else {
+    renderVivoView();
+  }
+  if (stState.selectedDate) {
+    loadDayDetail(stState.selectedDate);
+  }
+}
+
+function stepVivoDay(dir) {
+  const days = stState.vivoAllDays;
+  if (!days || days.length === 0) return;
+  const idx = days.findIndex(d => d.date === stState.selectedDate);
+  const nextIdx = (idx === -1 ? days.length - 1 : idx) + dir;
+  if (nextIdx < 0 || nextIdx >= days.length) return;
+  stState.selectedDate = days[nextIdx].date;
+  renderVivoView();
+  scrollVivoSelectedIntoView(true);
+  loadDayDetail(stState.selectedDate);
+}
+
+function formatVivoDayLabel(iso) {
+  if (!iso) return '--';
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yestIso = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+  if (iso === todayIso) return 'Today';
+  if (iso === yestIso) return 'Yesterday';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long' });
+}
+
+function renderVivoView() {
+  const days = stState.vivoAllDays.length ? stState.vivoAllDays : ((stState.overview && stState.overview.days) || []);
+  if (!days.length) return;
+
+  if (!stState.selectedDate || !days.some(d => d.date === stState.selectedDate)) {
+    stState.selectedDate = days[days.length - 1].date;
+  }
+
+  const idx = days.findIndex(d => d.date === stState.selectedDate);
+  const day = days[idx] || days[days.length - 1];
+  const prevBtn = document.getElementById('st-vivo-prev-day');
+  const nextBtn = document.getElementById('st-vivo-next-day');
+  if (prevBtn) prevBtn.disabled = (idx <= 0);
+  if (nextBtn) nextBtn.disabled = (idx >= days.length - 1);
+
+  const lbl = document.getElementById('st-vivo-date-label');
+  const sub = document.getElementById('st-vivo-date-sub');
+  if (lbl) lbl.textContent = formatVivoDayLabel(day.date);
+  if (sub) sub.textContent = fmtDateNice(day.date);
+
+  // 7-day rolling avg for the pill & comparison
+  const slice7 = days.slice(Math.max(0, idx - 6), idx + 1);
+  const avg7 = slice7.length ? Math.round(slice7.reduce((s, d) => s + (d.screenOnSec || 0), 0) / slice7.length) : 0;
+  const avgEl = document.getElementById('st-vivo-stat-avg');
+  if (avgEl) avgEl.textContent = fmtDur(avg7);
+
+  const deltaEl = document.getElementById('st-vivo-ring-delta');
+  if (deltaEl) {
+    if (idx > 0) {
+      const prevDay = days[idx - 1];
+      const diffSec = (day.screenOnSec || 0) - (prevDay.screenOnSec || 0);
+      const sign = diffSec >= 0 ? '↑' : '↓';
+      deltaEl.textContent = `${sign} ${fmtDur(Math.abs(diffSec))} vs prev day`;
+      deltaEl.style.background = diffSec > 1800 ? 'var(--danger-bg)' : (diffSec < -1800 ? 'var(--success-bg)' : 'var(--primary-subtle)');
+      deltaEl.style.color = diffSec > 1800 ? 'var(--danger)' : (diffSec < -1800 ? 'var(--success)' : 'var(--primary)');
+    } else {
+      deltaEl.textContent = '';
+    }
+  }
+
+  renderVivoRing(day, stState.dayDetail && stState.dayDetail.date === day.date ? stState.dayDetail : null);
+  renderVivoWeekBars();
+  renderVivoApps(day, stState.dayDetail && stState.dayDetail.date === day.date ? stState.dayDetail : null);
+  renderVivoRecordsCard();
+}
+
+function renderVivoRecordsCard() {
+  const all = stState.vivoAllDays.length ? stState.vivoAllDays : ((stState.overview && stState.overview.days) || []);
+  if (!all.length) return;
+
+  // Completed active days (>= 60s, not partial today) for fair All-Time Low
+  const completedActive = all.filter(d => !d.isPartial && (d.screenOnSec || 0) >= 60);
+  const allActive = all.filter(d => (d.screenOnSec || 0) >= 60);
+  const poolLow = completedActive.length ? completedActive : allActive;
+  const poolHigh = allActive.length ? allActive : all;
+
+  const lowDay = poolLow.reduce((min, d) => ((d.screenOnSec || 0) < (min.screenOnSec || 0) ? d : min), poolLow[0]);
+  const highDay = poolHigh.reduce((max, d) => ((d.screenOnSec || 0) > (max.screenOnSec || 0) ? d : max), poolHigh[0]);
+  const zeroOffDays = all.filter(d => !d.isPartial && (d.screenOnSec || 0) < 60).length;
+
+  stState.allTimeLowDate = lowDay ? lowDay.date : null;
+  stState.allTimeHighDate = highDay ? highDay.date : null;
+
+  const avgAll = Math.round(all.reduce((s, d) => s + (d.screenOnSec || 0), 0) / all.length);
+  const selectedDay = all.find(d => d.date === stState.selectedDate) || all[all.length - 1];
+  const selSec = selectedDay ? (selectedDay.screenOnSec || 0) : 0;
+  const targetSec = stState.dailyTargetMin * 60;
+
+  const subEl = document.getElementById('st-rec-sub');
+  if (subEl) {
+    const offNote = zeroOffDays > 0 ? ` • ${zeroOffDays} powered-off day${zeroOffDays === 1 ? '' : 's'} excluded` : '';
+    subEl.textContent = `Full history (${fmtDateShort(all[0].date)} – ${fmtDateShort(all[all.length - 1].date)}, ${all.length}d)${offNote} • Click Low or High to jump`;
+  }
+
+  const lowValEl = document.getElementById('st-rec-low-val');
+  const lowDateEl = document.getElementById('st-rec-low-date');
+  const highValEl = document.getElementById('st-rec-high-val');
+  const highDateEl = document.getElementById('st-rec-high-date');
+  if (lowValEl && lowDay) lowValEl.textContent = fmtDur(lowDay.screenOnSec);
+  if (lowDateEl && lowDay) lowDateEl.textContent = fmtDateNice(lowDay.date);
+  if (highValEl && highDay) highValEl.textContent = fmtDur(highDay.screenOnSec);
+  if (highDateEl && highDay) highDateEl.textContent = fmtDateNice(highDay.date);
+
+  const targetValEl = document.getElementById('st-rec-target-val');
+  const targetStatusEl = document.getElementById('st-rec-target-status');
+  const goalBadge = document.getElementById('st-rec-goal-badge');
+  if (targetValEl) targetValEl.textContent = fmtDur(targetSec);
+
+  const diff = selSec - targetSec;
+  const selLbl = selectedDay ? formatVivoDayLabel(selectedDay.date) : 'Selected';
+  if (diff <= 0) {
+    const pctLeft = targetSec > 0 ? selSec / targetSec : 0;
+    const isClose = pctLeft >= 0.85;
+    if (targetStatusEl) targetStatusEl.textContent = `${selLbl}: ${fmtDur(Math.abs(diff))} under goal`;
+    if (goalBadge) {
+      goalBadge.textContent = isClose ? `Near goal (${Math.round(pctLeft * 100)}%)` : `Within goal (${Math.round(pctLeft * 100)}%)`;
+      goalBadge.className = `st-rec-goal-badge ${isClose ? 'warn' : 'ok'}`;
+    }
+  } else {
+    if (targetStatusEl) targetStatusEl.textContent = `${selLbl}: +${fmtDur(diff)} over goal`;
+    if (goalBadge) {
+      goalBadge.textContent = `Over goal by ${fmtDur(diff)}`;
+      goalBadge.className = 'st-rec-goal-badge over';
+    }
+  }
+
+  // Spectrum bar positioning (Low -> High, padded slightly if Target or Selected exceeds range)
+  const lowSec = lowDay ? (lowDay.screenOnSec || 0) : 0;
+  const highSec = highDay ? (highDay.screenOnSec || 3600) : 3600;
+  const spanMin = Math.min(lowSec, targetSec, selSec);
+  const spanMax = Math.max(highSec, targetSec, selSec, spanMin + 60);
+  const toPct = (v) => Math.max(2, Math.min(98, ((v - spanMin) / (spanMax - spanMin)) * 100));
+
+  const targetMarker = document.getElementById('st-rec-marker-target');
+  const targetMarkerLbl = document.getElementById('st-rec-marker-target-lbl');
+  const selMarker = document.getElementById('st-rec-marker-sel');
+  const selMarkerLbl = document.getElementById('st-rec-marker-sel-lbl');
+  if (targetMarker) targetMarker.style.left = `${toPct(targetSec).toFixed(1)}%`;
+  if (targetMarkerLbl) targetMarkerLbl.textContent = `Goal ${fmtDur(targetSec)}`;
+  if (selMarker) selMarker.style.left = `${toPct(selSec).toFixed(1)}%`;
+  if (selMarkerLbl) selMarkerLbl.textContent = `${selLbl}: ${fmtDur(selSec)}`;
+
+  const axisLow = document.getElementById('st-rec-axis-low');
+  const axisAvg = document.getElementById('st-rec-axis-avg');
+  const axisHigh = document.getElementById('st-rec-axis-high');
+  if (axisLow) axisLow.textContent = `Low: ${fmtDur(lowSec)}`;
+  if (axisAvg) axisAvg.textContent = `All-time avg: ${fmtDur(avgAll)}`;
+  if (axisHigh) axisHigh.textContent = `High: ${fmtDur(highSec)}`;
+}
+
+function renderVivoRing(day, detail) {
+  const svg = document.getElementById('st-vivo-ring-svg');
+  const timeEl = document.getElementById('st-vivo-ring-time');
+  const subEl = document.querySelector('.st-vivo-ring-sub');
+  const legendEl = document.getElementById('st-vivo-legend');
+  if (!svg) return;
+
+  svg.innerHTML = '';
+  const r = 100;
+  const circ = 2 * Math.PI * r;
+  const totalDayScreen = day.screenOnSec || 0;
+
+  if (timeEl) timeEl.textContent = fmtDur(totalDayScreen);
+  if (subEl) subEl.textContent = I18N[currentLang].st_vivo_screen_time || 'Screen time';
+
+  // Background track ring
+  stEl('circle', {
+    cx: 130, cy: 130, r, fill: 'none',
+    stroke: 'var(--gauge-track)', 'stroke-width': 20
+  }, svg);
+
+  // Build segments: prefer real app categories if available, else Screen-On vs Display-Off
+  let segments = [];
+  if (detail && detail.categories && detail.categories.length > 0 && detail.totalAppSec > 0) {
+    segments = detail.categories.map(c => ({
+      label: c.category,
+      valueSec: c.seconds,
+      color: c.color
+    }));
+  } else {
+    const awakeTotal = (day.screenOnSec || 0) + (day.displayOffSec || 0);
+    if (awakeTotal > 0) {
+      segments.push({ label: 'Active Screen', valueSec: day.screenOnSec || 0, color: '#0052FF' });
+      if ((day.displayOffSec || 0) > 0) {
+        segments.push({ label: 'Display-Off Idle', valueSec: day.displayOffSec, color: '#F59E0B' });
+      }
+    }
+  }
+
+  const segTotal = segments.reduce((s, x) => s + x.valueSec, 0);
+  if (segTotal > 0) {
+    const gap = segments.length > 1 ? 6 : 0;
+    let offset = 0;
+    segments.forEach(seg => {
+      const rawLen = (seg.valueSec / segTotal) * circ;
+      const drawLen = Math.max(4, rawLen - gap);
+      const circle = stEl('circle', {
+        cx: 130, cy: 130, r, fill: 'none',
+        stroke: seg.color,
+        'stroke-width': 20,
+        'stroke-linecap': 'round',
+        'stroke-dasharray': `${drawLen} ${circ - drawLen}`,
+        'stroke-dashoffset': -offset,
+        class: 'st-vivo-ring-seg'
+      }, svg);
+      circle.addEventListener('mouseenter', () => {
+        if (timeEl) timeEl.textContent = fmtDur(seg.valueSec);
+        if (subEl) subEl.textContent = seg.label;
+      });
+      circle.addEventListener('mouseleave', () => {
+        if (timeEl) timeEl.textContent = fmtDur(totalDayScreen);
+        if (subEl) subEl.textContent = I18N[currentLang].st_vivo_screen_time || 'Screen time';
+      });
+      offset += rawLen;
+    });
+  }
+
+  if (legendEl) {
+    legendEl.innerHTML = segments.map(s =>
+      `<span class="st-vivo-leg-pill"><i class="st-vivo-leg-dot" style="background:${escapeHtml(s.color)};"></i>${escapeHtml(s.label)}</span>`
+    ).join('');
+  }
+}
+
+function initVivoScrollerInteractions() {
+  const scroller = document.getElementById('st-vivo-bars-scroll');
+  if (!scroller || scroller.dataset.bound === 'true') return;
+  scroller.dataset.bound = 'true';
+
+  // 1. Mouse wheel vertical -> smooth horizontal scroll
+  scroller.addEventListener('wheel', (e) => {
+    if (scroller.scrollWidth <= scroller.clientWidth) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (delta !== 0) {
+      e.preventDefault();
+      scroller.scrollLeft += delta;
+    }
+  }, { passive: false });
+
+  // 2. Click-and-drag horizontal scrolling (like dragging on Vivo phone!)
+  let isDown = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+
+  scroller.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    isDown = true;
+    stState.vivoDragMoved = false;
+    startX = e.pageX;
+    startScrollLeft = scroller.scrollLeft;
+    scroller.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    const dx = e.pageX - startX;
+    if (Math.abs(dx) > 5) stState.vivoDragMoved = true;
+    if (stState.vivoDragMoved) {
+      e.preventDefault();
+      scroller.scrollLeft = startScrollLeft - dx;
+    }
+  });
+
+  const endDrag = () => {
+    if (!isDown) return;
+    isDown = false;
+    scroller.classList.remove('dragging');
+    // Reset flag on next tick so click handler sees whether a drag occurred
+    setTimeout(() => { stState.vivoDragMoved = false; }, 30);
+  };
+  window.addEventListener('mouseup', endDrag);
+  scroller.addEventListener('mouseleave', () => {
+    if (isDown && !stState.vivoDragMoved) endDrag();
+  });
+
+  // 3. Live update card header, weekly avg & dashed avg line as you scroll
+  let rafPending = false;
+  scroller.addEventListener('scroll', () => {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      updateVivoVisibleStats();
+    });
+  }, { passive: true });
+}
+
+function updateVivoVisibleStats() {
+  const scroller = document.getElementById('st-vivo-bars-scroll');
+  const subEl = document.getElementById('st-vivo-week-sub');
+  const titleEl = document.querySelector('.st-vivo-week-card .st-vivo-card-title');
+  const prevBtn = document.getElementById('st-vivo-prev-week');
+  const nextBtn = document.getElementById('st-vivo-next-week');
+  const avgLine = document.getElementById('st-vivo-avg-line');
+  const wrap = document.getElementById('st-vivo-bars-wrap');
+  if (!scroller) return;
+
+  const all = stState.vivoAllDays.length ? stState.vivoAllDays : ((stState.overview && stState.overview.days) || []);
+  if (!all.length) return;
+
+  const colW = scroller.clientWidth / 7;
+  if (colW <= 0) return;
+
+  const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  if (prevBtn) prevBtn.disabled = scroller.scrollLeft <= 2;
+  if (nextBtn) nextBtn.disabled = scroller.scrollLeft >= maxScroll - 2;
+
+  const startIdx = Math.max(0, Math.min(all.length - 1, Math.round(scroller.scrollLeft / colW)));
+  const endIdx = Math.min(all.length, startIdx + 7);
+  const visible = all.slice(startIdx, endIdx);
+  if (!visible.length) return;
+
+  const avgSec = Math.round(visible.reduce((s, d) => s + (d.screenOnSec || 0), 0) / visible.length);
+  const isLatest = endIdx >= all.length;
+
+  if (titleEl) {
+    titleEl.textContent = isLatest
+      ? (I18N[currentLang].st_vivo_week_title || 'This week')
+      : `${fmtDateShort(visible[0].date)} – ${fmtDateShort(visible[visible.length - 1].date)}`;
+  }
+  if (subEl) {
+    subEl.textContent = `${fmtDateShort(visible[0].date)} – ${fmtDateShort(visible[visible.length - 1].date)} • Weekly avg: ${fmtDur(avgSec)} • Drag/scroll ↔`;
+  }
+
+  // Position pinned dashed avg line over the exact bar track area
+  if (avgLine && wrap) {
+    const sampleTrack = scroller.querySelector('.st-vivo-day-track');
+    if (sampleTrack) {
+      const wrapRect = wrap.getBoundingClientRect();
+      const trackRect = sampleTrack.getBoundingClientRect();
+      const trackBottomFromWrapBottom = wrapRect.bottom - trackRect.bottom;
+      const frac = Math.min(1, Math.max(0, avgSec / (stState.vivoMaxSec || 14 * 3600)));
+      const bottomPx = trackBottomFromWrapBottom + (frac * trackRect.height);
+      avgLine.style.bottom = `${bottomPx.toFixed(1)}px`;
+    }
+  }
+}
+
+function scrollVivoSelectedIntoView(smooth = true) {
+  const scroller = document.getElementById('st-vivo-bars-scroll');
+  if (!scroller) return;
+  const selEl = scroller.querySelector('.st-vivo-day-col.selected');
+  if (!selEl) return;
+
+  const leftEdge = selEl.offsetLeft;
+  const rightEdge = leftEdge + selEl.offsetWidth;
+  const viewLeft = scroller.scrollLeft;
+  const viewRight = viewLeft + scroller.clientWidth;
+
+  if (leftEdge < viewLeft + 4) {
+    scroller.scrollTo({ left: Math.max(0, leftEdge - scroller.clientWidth * 0.25), behavior: smooth ? 'smooth' : 'auto' });
+  } else if (rightEdge > viewRight - 4) {
+    scroller.scrollTo({ left: rightEdge - scroller.clientWidth * 0.75, behavior: smooth ? 'smooth' : 'auto' });
+  }
+}
+
+function renderVivoWeekBars() {
+  const scroller = document.getElementById('st-vivo-bars-scroll');
+  const track = document.getElementById('st-vivo-bars-track');
+  if (!scroller || !track) return;
+
+  initVivoScrollerInteractions();
+
+  const all = stState.vivoAllDays.length ? stState.vivoAllDays : ((stState.overview && stState.overview.days) || []);
+  if (!all.length) return;
+
+  // Build consistent Y-scale across all days so heights don't jump while scrolling
+  const rawMax = Math.max(3600, ...all.map(d => d.screenOnSec || 0));
+  const maxSec = Math.max(2 * 3600, Math.ceil((rawMax / 3600) / 2) * 2 * 3600);
+  stState.vivoMaxSec = maxSec;
+
+  const stripKey = `${all[0].date}_${all[all.length - 1].date}_${all.length}_${maxSec}`;
+  const isFirstBuild = (stState.vivoStripKey !== stripKey || track.children.length !== all.length);
+
+  if (isFirstBuild) {
+    stState.vivoStripKey = stripKey;
+    track.innerHTML = '';
+
+    all.forEach((d) => {
+      const col = document.createElement('div');
+      col.className = `st-vivo-day-col${d.date === stState.selectedDate ? ' selected' : ''}`;
+      col.dataset.date = d.date;
+
+      const val = d.screenOnSec || 0;
+      const pct = Math.min(100, Math.max(val > 0 ? 4 : 1, (val / maxSec) * 100));
+
+      col.innerHTML = `
+        <div class="st-vivo-day-track">
+          <span class="st-vivo-day-val" style="bottom: calc(${pct.toFixed(1)}% + 6px);">${fmtDur(val)}</span>
+          <div class="st-vivo-day-fill" style="height: ${pct.toFixed(1)}%;"></div>
+        </div>
+        <span class="st-vivo-day-lbl">${fmtDayName(d.date).slice(0, 3)}</span>
+        <span class="st-vivo-day-num">${d.date.slice(8)}</span>
+      `;
+
+      col.addEventListener('click', () => {
+        if (stState.vivoDragMoved) return;
+        stState.selectedDate = d.date;
+        renderVivoView();
+        scrollVivoSelectedIntoView(true);
+        loadDayDetail(d.date);
+      });
+
+      track.appendChild(col);
+    });
+
+    // Jump straight to latest 7 days on initial build
+    requestAnimationFrame(() => {
+      scroller.scrollLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+      updateVivoVisibleStats();
+    });
+  } else {
+    // Update selected highlight & today's bar height in place without resetting scroll position!
+    const lastDay = all[all.length - 1];
+    Array.from(track.children).forEach((col) => {
+      const dt = col.dataset.date;
+      col.classList.toggle('selected', dt === stState.selectedDate);
+      if (lastDay && dt === lastDay.date) {
+        const pct = Math.min(100, Math.max(lastDay.screenOnSec > 0 ? 4 : 1, (lastDay.screenOnSec / maxSec) * 100));
+        const fill = col.querySelector('.st-vivo-day-fill');
+        const valEl = col.querySelector('.st-vivo-day-val');
+        if (fill) fill.style.height = `${pct.toFixed(1)}%`;
+        if (valEl) {
+          valEl.style.bottom = `calc(${pct.toFixed(1)}% + 6px)`;
+          valEl.textContent = fmtDur(lastDay.screenOnSec || 0);
+        }
+      }
+    });
+    updateVivoVisibleStats();
+  }
+}
+
+function renderVivoApps(day, detail) {
+  const listEl = document.getElementById('st-vivo-apps-list');
+  const subEl = document.getElementById('st-vivo-apps-sub');
+  const sessEl = document.getElementById('st-vivo-stat-sessions');
+  const swEl = document.getElementById('st-vivo-stat-switches');
+  if (!listEl) return;
+
+  const sessionsCount = detail && Array.isArray(detail.sessions) ? detail.sessions.length : 0;
+  const apps = detail && Array.isArray(detail.apps) ? detail.apps : [];
+  const totalSwitches = apps.reduce((s, a) => s + (a.switches || 0), 0);
+
+  if (sessEl) sessEl.textContent = String(sessionsCount);
+  if (swEl) swEl.textContent = String(totalSwitches);
+  if (subEl) subEl.textContent = `${fmtDateNice(day.date)}${apps.length ? ` • ${apps.length} app${apps.length === 1 ? '' : 's'} tracked` : ''}`;
+
+  if (apps.length > 0) {
+    const top = apps.slice(0, 6);
+    const maxSec = Math.max(1, top[0].seconds);
+    listEl.innerHTML = top.map(a => {
+      const pctBar = Math.max(3, (a.seconds / maxSec) * 100);
+      const initial = escapeHtml((a.name || '?').trim().charAt(0).toUpperCase());
+      return `
+        <div class="st-vivo-app-row">
+          <div class="st-vivo-app-icon" style="background:${escapeHtml(a.color)};">${initial}</div>
+          <div class="st-vivo-app-mid">
+            <span class="st-vivo-app-name">${escapeHtml(a.name)}</span>
+            <div class="st-vivo-app-track">
+              <div class="st-vivo-app-fill" style="width:${pctBar.toFixed(1)}%;background:${escapeHtml(a.color)};"></div>
+            </div>
+          </div>
+          <div class="st-vivo-app-right">
+            <span class="st-vivo-app-time">${fmtDurLong(a.seconds)}</span>
+            <span class="st-vivo-app-pct">${a.percent}%</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  // No per-app data yet for this historical day -> show crisp mini 24h timeline!
+  const hourly = (detail && detail.hourlyMin) || [];
+  const barsHtml = hourly.map((m, hr) => {
+    const hPct = Math.max(m > 0 ? 6 : 2, Math.min(100, (m / 60) * 100));
+    const color = m >= 45 ? '#0052FF' : (m >= 15 ? '#60A5FA' : (m > 0 ? '#93C5FD' : 'var(--progress-track)'));
+    return `<div title="${String(hr).padStart(2, '0')}:00 — ${Math.round(m)}m" style="flex:1;height:${hPct}%;background:${color};border-radius:4px 4px 2px 2px;"></div>`;
+  }).join('');
+
+  listEl.innerHTML = `
+    <div class="st-vivo-mini-hourly">
+      <div style="display:flex;align-items:flex-end;gap:3px;height:68px;padding-top:6px;">${barsHtml}</div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-subtle);font-family:var(--font-mono);">
+        <span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span>
+      </div>
+      <div class="st-vivo-mini-hourly-note">
+        No per-app tracking was saved for this day yet (tracking started Dec 25, 2026). Above is your exact 24-hour active timeline from Windows logs.
+      </div>
+    </div>
+  `;
+}
+
+function renderMainScreenTimeChart(data) {
+  const svg = document.getElementById('st-main-svg');
+  const empty = document.getElementById('st-chart-empty');
+  const tooltip = document.getElementById('st-tooltip');
+  const wrap = document.getElementById('st-main-chart-wrap');
+  const legend = document.getElementById('st-legend-row');
+  if (!svg || !wrap) return;
+
+  svg.innerHTML = '';
+  const days = data.days || [];
+  if (days.length === 0) {
+    if (empty) {
+      empty.style.display = 'flex';
+      empty.textContent = data.status && data.status.historyRefreshing
+        ? 'Scanning Windows Event Logs (takes ~10s on first run)...'
+        : 'No screen time logs available for this date range.';
+    }
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+
+  const W = Math.max(420, wrap.clientWidth - 8);
+  const H = Math.max(220, wrap.clientHeight - 12);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const padL = 44;
+  const padR = 14;
+  const padT = 18;
+  const padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const metric = stState.metric;
+  const ctype = stState.chartType;
+  const metricColors = {
+    screenOnSec: '#0052FF',
+    totalAwakeSec: '#0EA5E9',
+    displayOffSec: '#F59E0B',
+    sleepSec: '#8B5CF6'
+  };
+  const metricLabels = {
+    screenOnSec: 'Screen-On',
+    totalAwakeSec: 'Total Awake',
+    displayOffSec: 'Display-Off',
+    sleepSec: 'Sleep'
+  };
+  const activeColor = metricColors[metric] || '#0052FF';
+
+  // Defs for gradients
+  const defs = stEl('defs', {}, svg);
+  const barGrad = stEl('linearGradient', { id: 'st-bar-grad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, defs);
+  stEl('stop', { offset: '0%', 'stop-color': activeColor, 'stop-opacity': '0.98' }, barGrad);
+  stEl('stop', { offset: '100%', 'stop-color': activeColor, 'stop-opacity': '0.52' }, barGrad);
+
+  const areaGrad = stEl('linearGradient', { id: 'st-area-grad', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, defs);
+  stEl('stop', { offset: '0%', 'stop-color': activeColor, 'stop-opacity': '0.32' }, areaGrad);
+  stEl('stop', { offset: '100%', 'stop-color': activeColor, 'stop-opacity': '0.02' }, areaGrad);
+
+  const values = days.map(d => {
+    if (ctype === 'stacked') return (d.screenOnSec || 0) + (d.displayOffSec || 0) + (d.sleepSec || 0);
+    return d[metric] || 0;
+  });
+  const rawMax = Math.max(3600, ...values);
+  const maxHours = Math.ceil((rawMax / 3600) / 2) * 2;
+  const maxSec = ctype === 'stacked' ? Math.max(24 * 3600, maxHours * 3600) : Math.max(2 * 3600, maxHours * 3600);
+  const avgSec = values.reduce((a, b) => a + b, 0) / values.length;
+
+  // Gridlines + Y-axis labels
+  const gridSteps = 4;
+  for (let i = 0; i <= gridSteps; i++) {
+    const frac = i / gridSteps;
+    const y = padT + plotH - frac * plotH;
+    stEl('line', {
+      x1: padL, y1: y, x2: W - padR, y2: y,
+      stroke: 'var(--border-color)', 'stroke-width': 1,
+      'stroke-dasharray': i === 0 ? 'none' : '3,3'
+    }, svg);
+    const hrsLabel = Math.round((maxSec * frac) / 3600);
+    const txt = stEl('text', {
+      x: padL - 8, y: y + 4,
+      'text-anchor': 'end', fill: 'var(--text-subtle)',
+      'font-size': 10, 'font-family': 'var(--font-mono)'
+    }, svg);
+    txt.textContent = `${hrsLabel}h`;
+  }
+
+  const slotW = plotW / days.length;
+  const barW = Math.max(3, Math.min(34, slotW * 0.68));
+  const labelEvery = days.length > 35 ? 7 : (days.length > 18 ? 4 : (days.length > 10 ? 2 : 1));
+
+  const showTip = (e, d) => {
+    if (!tooltip) return;
+    const avgDiff = (d.screenOnSec || 0) - ((data.summary && data.summary.avgScreenOnSec) || 0);
+    const pct = data.summary && data.summary.avgScreenOnSec > 0
+      ? Math.round((avgDiff / data.summary.avgScreenOnSec) * 100)
+      : 0;
+    const partialTag = d.isPartial ? ' (Today)' : '';
+    tooltip.innerHTML = `
+      <div class="st-tooltip-date">${escapeHtml(fmtDateNice(d.date))}${partialTag}</div>
+      <div class="st-tooltip-row"><span>Screen-On</span><strong style="color:#60A5FA;">${fmtDur(d.screenOnSec)}</strong></div>
+      <div class="st-tooltip-row"><span>Display-Off</span><strong style="color:#FBBF24;">${fmtDur(d.displayOffSec)}</strong></div>
+      <div class="st-tooltip-row"><span>Sleep (S3)</span><strong style="color:#A78BFA;">${fmtDur(d.sleepSec)}</strong></div>
+      ${d.hasAppData ? `<div class="st-tooltip-row"><span>Apps Tracked</span><strong style="color:#34D399;">${fmtDur(d.trackedAppSec)}</strong></div>` : ''}
+      <div class="st-tooltip-hint">${pct >= 0 ? `+${pct}%` : `${pct}%`} vs range avg • Click to inspect</div>
+    `;
+    const rect = wrap.getBoundingClientRect();
+    const x = Math.min(rect.width - 95, Math.max(95, e.clientX - rect.left));
+    const y = Math.max(70, e.clientY - rect.top);
+    tooltip.style.left = `${x}px`;
+    tooltip.style.top = `${y}px`;
+    tooltip.classList.add('visible');
+  };
+
+  const hideTip = () => { if (tooltip) tooltip.classList.remove('visible'); };
+
+  const selectDay = (dateStr) => {
+    stState.selectedDate = dateStr;
+    renderMainScreenTimeChart(data);
+    loadDayDetail(dateStr);
+  };
+
+  if (ctype === 'bar' || ctype === 'stacked') {
+    days.forEach((d, idx) => {
+      const cx = padL + idx * slotW + slotW / 2;
+      const x = cx - barW / 2;
+      const isSelected = d.date === stState.selectedDate;
+
+      if (ctype === 'stacked') {
+        const hOn = ((d.screenOnSec || 0) / maxSec) * plotH;
+        const hOff = ((d.displayOffSec || 0) / maxSec) * plotH;
+        const hSlp = ((d.sleepSec || 0) / maxSec) * plotH;
+        let yBase = padT + plotH;
+
+        const addSeg = (h, fill) => {
+          if (h <= 0.5) return;
+          yBase -= h;
+          stEl('rect', {
+            x, y: yBase, width: barW, height: h,
+            fill, rx: Math.min(3, barW / 3),
+            class: `st-bar${isSelected ? ' selected' : ''}`
+          }, svg);
+        };
+        addSeg(hOn, '#0052FF');
+        addSeg(hOff, '#F59E0B');
+        addSeg(hSlp, '#8B5CF6');
+      } else {
+        const val = d[metric] || 0;
+        const h = Math.max(val > 0 ? 2 : 0, (val / maxSec) * plotH);
+        const y = padT + plotH - h;
+        stEl('rect', {
+          x, y, width: barW, height: h,
+          rx: Math.min(5, barW / 2),
+          fill: isSelected ? activeColor : 'url(#st-bar-grad)',
+          opacity: isSelected ? 1 : (d.isPartial ? 0.72 : 0.9),
+          class: `st-bar${isSelected ? ' selected' : ''}`
+        }, svg);
+      }
+
+      // Invisible generous hit target for easy hovering & clicking
+      const hit = stEl('rect', {
+        x: padL + idx * slotW, y: padT, width: slotW, height: plotH,
+        fill: 'transparent', class: 'st-point-hit'
+      }, svg);
+      hit.addEventListener('mousemove', e => showTip(e, d));
+      hit.addEventListener('mouseleave', hideTip);
+      hit.addEventListener('click', () => selectDay(d.date));
+    });
+  } else {
+    // Smooth Cubic Bezier Area Line Chart
+    const pts = days.map((d, idx) => ({
+      x: padL + idx * slotW + slotW / 2,
+      y: padT + plotH - ((d[metric] || 0) / maxSec) * plotH,
+      d
+    }));
+    let lineD = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const cx1 = (p0.x + (p1.x - p0.x) * 0.45).toFixed(1);
+      const cx2 = (p1.x - (p1.x - p0.x) * 0.45).toFixed(1);
+      lineD += ` C ${cx1} ${p0.y.toFixed(1)}, ${cx2} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+    }
+    const baseLine = (padT + plotH).toFixed(1);
+    const areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${baseLine} L ${pts[0].x.toFixed(1)} ${baseLine} Z`;
+    stEl('path', { d: areaD, fill: 'url(#st-area-grad)' }, svg);
+    stEl('path', {
+      d: lineD, fill: 'none', stroke: activeColor,
+      'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+    }, svg);
+
+    pts.forEach((p, idx) => {
+      const isSelected = p.d.date === stState.selectedDate;
+      stEl('circle', {
+        cx: p.x, cy: p.y, r: isSelected ? 5.5 : (days.length <= 21 ? 3.5 : 2.2),
+        fill: isSelected ? '#FFFFFF' : activeColor,
+        stroke: activeColor, 'stroke-width': isSelected ? 2.5 : 1
+      }, svg);
+      const hit = stEl('rect', {
+        x: padL + idx * slotW, y: padT, width: slotW, height: plotH,
+        fill: 'transparent', class: 'st-point-hit'
+      }, svg);
+      hit.addEventListener('mousemove', e => showTip(e, p.d));
+      hit.addEventListener('mouseleave', hideTip);
+      hit.addEventListener('click', () => selectDay(p.d.date));
+    });
+  }
+
+  // Average dashed reference line (only for single-metric charts)
+  if (ctype !== 'stacked' && days.length > 1) {
+    const avgY = padT + plotH - (avgSec / maxSec) * plotH;
+    stEl('line', {
+      x1: padL, y1: avgY, x2: W - padR, y2: avgY,
+      stroke: 'var(--text-subtle)', 'stroke-width': 1.4, 'stroke-dasharray': '5,4'
+    }, svg);
+    const pillBg = stEl('rect', {
+      x: W - padR - 86, y: Math.max(2, avgY - 17),
+      width: 86, height: 15, rx: 7, fill: 'var(--bg-card)', stroke: 'var(--border-color)'
+    }, svg);
+    const avgLbl = stEl('text', {
+      x: W - padR - 43, y: Math.max(12, avgY - 6),
+      'text-anchor': 'middle', fill: 'var(--text-main)',
+      'font-size': 9.5, 'font-weight': 700, 'font-family': 'var(--font-mono)'
+    }, svg);
+    avgLbl.textContent = `AVG ${fmtDur(avgSec)}`;
+    void pillBg;
+  }
+
+  // X-axis date labels
+  days.forEach((d, idx) => {
+    if (idx % labelEvery !== 0 && idx !== days.length - 1) return;
+    const cx = padL + idx * slotW + slotW / 2;
+    const lbl = stEl('text', {
+      x: cx, y: H - 11,
+      'text-anchor': 'middle',
+      fill: d.date === stState.selectedDate ? activeColor : 'var(--text-subtle)',
+      'font-size': 9.5,
+      'font-weight': d.date === stState.selectedDate ? 800 : 600,
+      'font-family': 'var(--font-mono)'
+    }, svg);
+    lbl.textContent = days.length <= 7 ? `${fmtDayName(d.date)} ${d.date.slice(8)}` : fmtDateShort(d.date);
+  });
+
+  if (legend) {
+    legend.innerHTML = ctype === 'stacked'
+      ? `<span class="st-legend-item"><i class="st-dot" style="background:#0052FF;"></i> Screen-On</span>
+         <span class="st-legend-item"><i class="st-dot" style="background:#F59E0B;"></i> Display-Off (Awake)</span>
+         <span class="st-legend-item"><i class="st-dot" style="background:#8B5CF6;"></i> Sleep (S3)</span>`
+      : `<span class="st-legend-item"><i class="st-dot" style="background:${activeColor};"></i> ${metricLabels[metric]}</span>
+         <span class="st-legend-item"><i class="st-dash"></i> Range Average (${fmtDur(avgSec)}/day)</span>`;
+  }
+}
+
+async function loadDayDetail(dateStr) {
+  try {
+    const res = await fetch(`${API_BASE}/api/screentime/day?date=${encodeURIComponent(dateStr)}`);
+    if (!res.ok) return;
+    const detail = await res.json();
+    stState.dayDetail = detail;
+    if (stState.detailedMode) {
+      renderDayInspector(detail);
+      if (stState.appsScope === 'day') renderAppsSection();
+    } else {
+      renderVivoView();
+    }
+  } catch {}
+}
+
+function renderDayInspector(d) {
+  const title = document.getElementById('st-day-title');
+  const sub = document.getElementById('st-day-subtitle');
+  const badge = document.getElementById('st-day-total-badge');
+  const onEl = document.getElementById('st-day-on');
+  const offEl = document.getElementById('st-day-off');
+  const slpEl = document.getElementById('st-day-sleep');
+  const sessEl = document.getElementById('st-sessions-list');
+
+  if (title) title.textContent = `${fmtDateNice(d.date)}${d.isPartial ? ' (Today)' : ''}`;
+  if (sub) sub.textContent = `24-hour screen-on breakdown • ${d.sessions ? d.sessions.length : 0} active sessions`;
+  if (badge) badge.textContent = fmtDur(d.screenOnSec);
+  if (onEl) onEl.textContent = fmtDur(d.screenOnSec);
+  if (offEl) offEl.textContent = fmtDur(d.displayOffSec);
+  if (slpEl) slpEl.textContent = fmtDur(d.sleepSec);
+
+  if (sessEl) {
+    if (!d.sessions || d.sessions.length === 0) {
+      sessEl.innerHTML = `<span style="font-size:11.5px;color:var(--text-subtle);">No active sessions recorded for this day.</span>`;
+    } else {
+      sessEl.innerHTML = d.sessions.map(s =>
+        `<span class="st-session-chip">${escapeHtml(s.start)} → ${escapeHtml(s.end)} (${fmtDur(s.durSec)})</span>`
+      ).join('');
+    }
+  }
+
+  renderHourlyChart(d);
+}
+
+function renderHourlyChart(d) {
+  const svg = document.getElementById('st-hourly-svg');
+  const tooltip = document.getElementById('st-hourly-tooltip');
+  if (!svg) return;
+  const wrap = svg.parentElement;
+  svg.innerHTML = '';
+
+  const W = Math.max(260, wrap.clientWidth - 12);
+  const H = Math.max(120, wrap.clientHeight - 12);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const padL = 26, padR = 6, padT = 10, padB = 22;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const hourly = d.hourlyMin || new Array(24).fill(0);
+  const slotW = plotW / 24;
+  const barW = Math.max(3, slotW * 0.7);
+
+  [0, 30, 60].forEach(m => {
+    const y = padT + plotH - (m / 60) * plotH;
+    stEl('line', {
+      x1: padL, y1: y, x2: W - padR, y2: y,
+      stroke: 'var(--border-color)', 'stroke-width': 1,
+      'stroke-dasharray': m === 0 ? 'none' : '2,3'
+    }, svg);
+    const t = stEl('text', {
+      x: padL - 4, y: y + 3, 'text-anchor': 'end',
+      fill: 'var(--text-subtle)', 'font-size': 9, 'font-family': 'var(--font-mono)'
+    }, svg);
+    t.textContent = `${m}m`;
+  });
+
+  hourly.forEach((mins, hr) => {
+    const h = Math.max(mins > 0 ? 2 : 0, (Math.min(60, mins) / 60) * plotH);
+    const x = padL + hr * slotW + (slotW - barW) / 2;
+    const y = padT + plotH - h;
+    const bar = stEl('rect', {
+      x, y, width: barW, height: h,
+      rx: Math.min(3, barW / 2),
+      fill: mins >= 45 ? '#0052FF' : (mins >= 20 ? '#3B82F6' : '#93C5FD'),
+      class: 'st-bar'
+    }, svg);
+
+    const hit = stEl('rect', {
+      x: padL + hr * slotW, y: padT, width: slotW, height: plotH,
+      fill: 'transparent', class: 'st-point-hit'
+    }, svg);
+    hit.addEventListener('mousemove', e => {
+      if (!tooltip) return;
+      const hrLbl = `${String(hr).padStart(2, '0')}:00 – ${String(hr).padStart(2, '0')}:59`;
+      tooltip.innerHTML = `<div class="st-tooltip-date">${hrLbl}</div><div class="st-tooltip-row"><span>Screen-On</span><strong>${Math.round(mins)}m</strong></div>`;
+      const rect = wrap.getBoundingClientRect();
+      tooltip.style.left = `${Math.min(rect.width - 75, Math.max(75, e.clientX - rect.left))}px`;
+      tooltip.style.top = `${Math.max(45, e.clientY - rect.top)}px`;
+      tooltip.classList.add('visible');
+    });
+    hit.addEventListener('mouseleave', () => { if (tooltip) tooltip.classList.remove('visible'); });
+    void bar;
+
+    if (hr % 4 === 0) {
+      const lbl = stEl('text', {
+        x: padL + hr * slotW + slotW / 2, y: H - 6,
+        'text-anchor': 'middle', fill: 'var(--text-subtle)',
+        'font-size': 9, 'font-family': 'var(--font-mono)'
+      }, svg);
+      lbl.textContent = hr === 0 ? '12a' : (hr === 12 ? '12p' : (hr > 12 ? `${hr - 12}p` : `${hr}a`));
+    }
+  });
+}
+
+function renderWeekdayChart(pattern) {
+  const svg = document.getElementById('st-weekday-svg');
+  const insight = document.getElementById('st-weekday-insight');
+  if (!svg) return;
+  const wrap = svg.parentElement;
+  svg.innerHTML = '';
+
+  if (!pattern || pattern.length === 0) return;
+  const W = Math.max(240, wrap.clientWidth - 16);
+  const H = Math.max(150, wrap.clientHeight - 16);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const maxSec = Math.max(3600, ...pattern.map(p => p.avgSec || 0));
+  const rowH = H / pattern.length;
+  const labelW = 36;
+  const valW = 54;
+  const barMaxW = Math.max(40, W - labelW - valW - 10);
+
+  let top = pattern[0];
+  let low = pattern[0];
+  pattern.forEach(p => {
+    if (p.avgSec > top.avgSec) top = p;
+    if (p.avgSec < low.avgSec && p.daysCount > 0) low = p;
+  });
+
+  pattern.forEach((p, idx) => {
+    const y = idx * rowH + rowH * 0.22;
+    const h = Math.max(10, rowH * 0.56);
+    const w = ((p.avgSec || 0) / maxSec) * barMaxW;
+    const isPeak = p.day === top.day && top.avgSec > 0;
+
+    const lbl = stEl('text', {
+      x: 0, y: y + h * 0.72, fill: isPeak ? 'var(--primary)' : 'var(--text-muted)',
+      'font-size': 11, 'font-weight': 700
+    }, svg);
+    lbl.textContent = p.day;
+
+    stEl('rect', {
+      x: labelW, y, width: barMaxW, height: h,
+      rx: h / 2, fill: 'var(--progress-track)'
+    }, svg);
+
+    if (w > 1) {
+      stEl('rect', {
+        x: labelW, y, width: w, height: h,
+        rx: h / 2, fill: isPeak ? '#0052FF' : '#60A5FA'
+      }, svg);
+    }
+
+    const vLbl = stEl('text', {
+      x: W, y: y + h * 0.72, 'text-anchor': 'end',
+      fill: 'var(--text-main)', 'font-size': 10.5,
+      'font-weight': 700, 'font-family': 'var(--font-mono)'
+    }, svg);
+    vLbl.textContent = fmtDur(p.avgSec);
+  });
+
+  if (insight && top.avgSec > 0) {
+    insight.textContent = `Busiest day: ${top.day} (${fmtDur(top.avgSec)} avg) • Lightest: ${low.day} (${fmtDur(low.avgSec)} avg)`;
+  }
+}
+
+function renderAppsSection() {
+  const listEl = document.getElementById('st-apps-list');
+  const donutSvg = document.getElementById('st-donut-svg');
+  const donutVal = document.getElementById('st-donut-val');
+  const donutLbl = document.getElementById('st-donut-lbl');
+  const legendEl = document.getElementById('st-cat-legend');
+  const subEl = document.getElementById('st-apps-subtitle');
+  if (!listEl || !donutSvg) return;
+
+  const source = (stState.appsScope === 'day' && stState.dayDetail) ? stState.dayDetail : stState.overview;
+  const allApps = (source && source.apps) ? source.apps : [];
+  const categories = (source && source.categories) ? source.categories : [];
+  const totalSec = (source && source.totalAppSec) ? source.totalAppSec : 0;
+
+  if (subEl) {
+    subEl.textContent = stState.appsScope === 'day' && stState.selectedDate
+      ? `Apps used on ${fmtDateNice(stState.selectedDate)}`
+      : 'Like phone Screen Time — see which apps use your laptop most';
+  }
+
+  // Render Donut SVG (by category)
+  donutSvg.innerHTML = '';
+  const r = 76;
+  const circ = 2 * Math.PI * r;
+  stEl('circle', {
+    cx: 110, cy: 110, r, fill: 'none',
+    stroke: 'var(--progress-track)', 'stroke-width': 22
+  }, donutSvg);
+
+  if (donutVal) donutVal.textContent = fmtDur(totalSec);
+  if (donutLbl) donutLbl.textContent = totalSec > 0 ? 'Tracked Apps' : 'Waiting...';
+
+  if (totalSec > 0 && categories.length > 0) {
+    let offset = 0;
+    categories.forEach(c => {
+      const segLen = Math.max(2, (c.seconds / totalSec) * circ);
+      const seg = stEl('circle', {
+        cx: 110, cy: 110, r, fill: 'none',
+        stroke: c.color, 'stroke-width': 22,
+        'stroke-dasharray': `${segLen} ${circ - segLen}`,
+        'stroke-dashoffset': -offset,
+        class: 'st-donut-seg'
+      }, donutSvg);
+      seg.addEventListener('mouseenter', () => {
+        if (donutVal) donutVal.textContent = fmtDur(c.seconds);
+        if (donutLbl) donutLbl.textContent = `${c.category} (${c.percent}%)`;
+      });
+      seg.addEventListener('mouseleave', () => {
+        if (donutVal) donutVal.textContent = fmtDur(totalSec);
+        if (donutLbl) donutLbl.textContent = 'Tracked Apps';
+      });
+      seg.addEventListener('click', () => {
+        stState.appCategory = (stState.appCategory === c.category) ? 'All' : c.category;
+        document.querySelectorAll('#st-cat-pills .st-cat-pill').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-cat') === stState.appCategory);
+        });
+        renderAppsSection();
+      });
+      offset += segLen;
+    });
+  }
+
+  if (legendEl) {
+    if (categories.length === 0) {
+      legendEl.innerHTML = `<div style="text-align:center;font-size:11.5px;color:var(--text-subtle);">Categories appear as you switch apps</div>`;
+    } else {
+      legendEl.innerHTML = categories.map(c => `
+        <div class="st-cat-leg-row">
+          <span class="st-cat-leg-left"><i class="st-dot" style="background:${escapeHtml(c.color)};"></i>${escapeHtml(c.category)}</span>
+          <span class="st-cat-leg-val">${c.percent}% • ${fmtDur(c.seconds)}</span>
+        </div>
+      `).join('');
+    }
+  }
+
+  // Filter & Sort apps
+  let filtered = allApps.slice();
+  if (stState.appCategory !== 'All') {
+    filtered = filtered.filter(a => a.category === stState.appCategory);
+  }
+  if (stState.appSearch) {
+    filtered = filtered.filter(a =>
+      a.name.toLowerCase().includes(stState.appSearch) ||
+      a.exe.toLowerCase().includes(stState.appSearch) ||
+      a.category.toLowerCase().includes(stState.appSearch)
+    );
+  }
+  if (stState.appSort === 'switches') {
+    filtered.sort((a, b) => (b.switches || 0) - (a.switches || 0));
+  } else if (stState.appSort === 'name') {
+    filtered.sort((a, b) => a.name.localeCompare(b.name));
+  } else {
+    filtered.sort((a, b) => b.seconds - a.seconds);
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="st-apps-empty">
+      ${allApps.length === 0
+        ? `<strong>Per-app tracking is ready &amp; live!</strong><br>Use your laptop normally while Apex runs in the background — every app you switch to will appear here automatically with time, share %, and switch counts.`
+        : `No apps match your current filter or search.`}
+    </div>`;
+    return;
+  }
+
+  const maxAppSec = Math.max(1, ...filtered.map(a => a.seconds));
+  listEl.innerHTML = filtered.map(a => {
+    const pctBar = Math.max(2, (a.seconds / maxAppSec) * 100);
+    const initial = escapeHtml((a.name || '?').trim().charAt(0).toUpperCase());
+    return `
+      <div class="st-app-row">
+        <div class="st-app-icon" style="background:${escapeHtml(a.color)};">${initial}</div>
+        <div class="st-app-main">
+          <div class="st-app-top">
+            <span class="st-app-name">${escapeHtml(a.name)}</span>
+            <span class="st-app-cat-tag">${escapeHtml(a.category)}</span>
+          </div>
+          <div class="st-app-bar-track">
+            <div class="st-app-bar-fill" style="width:${pctBar.toFixed(1)}%;background:${escapeHtml(a.color)};"></div>
+          </div>
+        </div>
+        <div class="st-app-right">
+          <span class="st-app-dur">${fmtDurLong(a.seconds)}</span>
+          <span class="st-app-meta">${a.percent}% • ${a.switches || 0} switches</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
