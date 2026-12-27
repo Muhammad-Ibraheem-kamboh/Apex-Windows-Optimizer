@@ -6,8 +6,8 @@
   "license": "MIT",
   "author": "Muhammad Ibrahim (Abdaal)",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\"",
-    "check": "node --check src/app.js && node --check src/logic.js && node --test \"tests/*.test.js\"",
+    "test": "node --test tests/apex.test.js",
+    "check": "node --check src/app.js && node --check src/logic.js && node --test tests/apex.test.js",
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build"
