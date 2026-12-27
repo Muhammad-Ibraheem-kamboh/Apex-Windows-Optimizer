@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Apex Optimizer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">A</div>
+    <div>
+      <div class="brand-name">Apex</div>
+      <div class="brand-sub" data-i18n="brand_sub">Windows Optimizer</div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button id="btn-lang" class="chip-btn" type="button">اردو</button>
+    <button id="btn-theme" class="chip-btn" type="button" data-i18n="dark_mode">Dark Mode</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="dashboard" role="tab" data-i18n="tab_dashboard">Dashboard</button>
+  <button class="tab" data-tab="clean" role="tab" data-i18n="tab_clean">Smart Clean</button>
+  <button class="tab" data-tab="focus" role="tab" data-i18n="tab_focus">Focus Mode</button>
+  <button class="tab" data-tab="screentime" role="tab" data-i18n="tab_screen">Screen Time</button>
+  <button class="tab" data-tab="settings" role="tab" data-i18n="tab_settings">Settings</button>
+</nav>
+
+<main>
+  <!-- Dashboard: honest live numbers + battery + ONE Auto Care toggle -->
+  <section id="screen-dashboard" class="screen active">
+    <h1 data-i18n="dash_title">Your PC right now</h1>
+    <p class="muted" id="dash-note" data-i18n="dash_note">Real numbers, updated every 2 seconds. Nothing is faked.</p>
+    <div class="cards">
+      <div class="card"><div class="card-label" data-i18n="cpu">CPU</div>
+        <div class="card-value" id="cpu-value">—</div>
+        <div class="bar"><div class="bar-fill" id="cpu-bar"></div></div></div>
+      <div class="card"><div class="card-label" data-i18n="ram">Memory (RAM)</div>
+        <div class="card-value" id="ram-value">—</div>
+        <div class="bar"><div class="bar-fill" id="ram-bar"></div></div>
+        <div class="card-sub" id="ram-sub"></div></div>
+      <div class="card"><div class="card-label" data-i18n="disk">Disk</div>
+        <div class="card-value" id="disk-value">—</div>
+        <div class="bar"><div class="bar-fill" id="disk-bar"></div></div>
+        <div class="card-sub" id="disk-sub"></div></div>
+      <div class="card"><div class="card-label" data-i18n="battery">Battery</div>
+        <div class="card-value" id="battery-value">—</div>
+        <div class="bar"><div class="bar-fill" id="battery-bar"></div></div>
+        <div class="card-sub" id="battery-sub"></div></div>
+    </div>
+    <div class="card" id="autocare-card">
+      <div class="card-label" data-i18n="autocare_title">Auto Care</div>
+      <p class="muted" data-i18n="autocare_note">One switch. Apex watches load quietly, clears old cache by itself, and only when the PC stays heavily loaded it lowers heavy background app priority (nothing is closed) and pauses background services — then restores everything. Your work apps are never closed.</p>
+      <div class="card-value" id="autocare-status" data-i18n="autocare_off">Auto Care is off</div>
+      <p class="card-sub" id="autocare-detail"></p>
+      <div id="idle-list"></div>
+      <div class="actions">
+        <button id="btn-autocare" class="btn primary" type="button" data-i18n="autocare_start">Turn on Auto Care</button>
+        <button id="btn-close-helpers" class="btn" type="button" disabled data-i18n="close_helpers">Close helper apps</button>
+      </div>
+      <p class="result" id="autocare-result" role="status"></p>
+    </div>
+    <div class="advice card"><div class="card-label" data-i18n="advice">Smart advice</div>
+      <p id="advice-text">…</p></div>
+  </section>
+
+  <!-- Smart Clean: ONE main button. Preview first, always. -->
+  <section id="screen-clean" class="screen">
+    <h1 data-i18n="clean_title">Smart Clean</h1>
+    <p class="muted" data-i18n="clean_note">Apex first shows exactly what can be removed. Nothing is deleted until you press Clean. Your files, photos and documents are never touched.</p>
+    <div class="card" id="clean-preview"><p class="muted" data-i18n="clean_press_scan">Press Scan to see what can be cleaned.</p></div>
+    <div class="actions">
+      <button id="btn-scan" class="btn primary" type="button" data-i18n="scan">Scan</button>
+      <button id="btn-clean" class="btn danger" type="button" disabled data-i18n="clean_now">Clean now</button>
+    </div>
+    <p class="result" id="clean-result" role="status"></p>
+  </section>
+
+  <!-- Focus Mode: ONE toggle button -->
+  <section id="screen-focus" class="screen">
+    <h1 data-i18n="focus_title">Focus Mode</h1>
+    <p class="muted" data-i18n="focus_note">For study, work or gaming. Apex quietly pauses background indexing and update services, then restores them exactly as they were when you turn it off. If Apex closes or the PC restarts, the saved state is restored next launch.</p>
+    <div class="card center">
+      <div class="status-dot" id="focus-dot"></div>
+      <div class="card-value" id="focus-status" data-i18n="focus_off">Focus is off</div>
+      <p class="card-sub" id="focus-detail"></p>
+    </div>
+    <div class="actions">
+      <button id="btn-focus" class="btn primary big" type="button" data-i18n="focus_start">Start Focus</button>
+    </div>
+    <p class="result" id="focus-result" role="status"></p>
+  </section>
+
+  <!-- Screen Time: no buttons, loads itself -->
+  <section id="screen-screentime" class="screen">
+    <h1 data-i18n="screen_title">Screen Time</h1>
+    <p class="muted" data-i18n="screen_note">From Windows' own sign-in records on this PC. Nothing leaves your computer.</p>
+    <div class="card" id="screen-list"><p class="muted">…</p></div>
+  </section>
+
+  <!-- Settings: theme/language live in the header; here only explanation + AI key note -->
+  <section id="screen-settings" class="screen">
+    <h1 data-i18n="settings_title">Settings</h1>
+    <div class="card">
+      <div class="card-label" data-i18n="ai_title">Smart explanations (optional)</div>
+      <p class="muted" data-i18n="ai_note">Apex works fully offline with built-in easy explanations. If you want AI explanations, put your own key in ai.config.json in the Apex app-data folder. The key stays on your PC, is never shown in the app, and is never sent anywhere except the AI service you choose.</p>
+      <p class="card-sub" id="ai-status"></p>
+    </div>
+    <div class="card">
+      <div class="card-label" data-i18n="safety_title">Safety promise</div>
+      <p class="muted" data-i18n="safety_note">No fake RAM cleaning. Your work apps are never closed. Auto Care runs only if you turn it on, and under heavy load it clears old cache, lowers background app priority, and pauses background services — then restores all of it. No open network port.</p>
+    </div>
+  </section>
+</main>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

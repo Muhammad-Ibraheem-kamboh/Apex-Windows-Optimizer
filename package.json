@@ -1,35 +1,18 @@
 {
   "name": "apex-windows-optimizer",
-  "version": "1.0.0",
-  "description": "An ultra-lightweight, zero-dependency Windows performance suite, memory optimizer, and system watchdog.",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "keywords": [
-    "windows-optimizer",
-    "ram-cleaner",
-    "game-booster",
-    "debloater",
-    "windows-11",
-    "windows-10",
-    "hardware-telemetry",
-    "ssd-trim",
-    "ping-optimizer",
-    "system-guard",
-    "auto-pilot",
-    "zero-dependency",
-    "performance-suite",
-    "dark-mode"
-  ],
-  "author": "Muhammad Ibrahim (Abdaal) <https://github.com/Muhammad-Ibraheem-kamboh>",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Apex Windows Optimizer \u2014 simple, safe, honest. Tauri/Rust, no local server, no open port.",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Muhammad-Ibraheem-kamboh/Apex-Windows-Optimizer.git"
+  "author": "Muhammad Ibrahim (Abdaal)",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "check": "node --check src/app.js && node --check src/logic.js && node --test \"tests/*.test.js\"",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
   },
-  "bugs": {
-    "url": "https://github.com/Muhammad-Ibraheem-kamboh/Apex-Windows-Optimizer/issues"
-  },
-  "homepage": "https://github.com/Muhammad-Ibraheem-kamboh/Apex-Windows-Optimizer#readme"
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
 }
