@@ -30,7 +30,10 @@ test("no Node localhost server remains", () => {
   assert.equal(exists("server.js"), false);
   assert.equal(exists("screentime.js"), false);
   assert.equal(exists("engine.ps1"), false);
-  assert.equal(exists("public"), false);
+  // public/ keeps only the two icon binaries the CI copies into src-tauri/icons
+  assert.equal(exists("public/index.html"), false);
+  assert.equal(exists("public/app.js"), false);
+  assert.equal(exists("public/style.css"), false);
 });
 const FORBIDDEN = [
   ["Access-Control-Allow-Origin", "CORS wildcard hole"],
