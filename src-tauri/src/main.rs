@@ -86,9 +86,9 @@ async fn get_battery() -> battery::BatteryInfo {
 }
 
 #[tauri::command]
-async fn autocare_status(state: State<'_, AppState>) -> autocare::AutoCareStatus {
+async fn autocare_status(state: State<'_, AppState>) -> Result<autocare::AutoCareStatus, String> {
     let dir = state.data_dir.clone();
-    tauri::async_runtime::spawn_blocking(move || autocare::status(&dir))
+    Ok(tauri::async_runtime::spawn_blocking(move || autocare::status(&dir))
         .await
         .unwrap_or(autocare::AutoCareStatus {
             enabled: false,
@@ -98,7 +98,7 @@ async fn autocare_status(state: State<'_, AppState>) -> autocare::AutoCareStatus
             last_cache_clean_unix: 0,
             log: Vec::new(),
             idle_apps: Vec::new(),
-        })
+        }))
 }
 
 #[tauri::command]
